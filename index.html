@@ -113,6 +113,7 @@ button{cursor:pointer}
     <button class="tab" role="tab" data-tab="sug" aria-selected="true">Suggestions</button>
     <button class="tab" role="tab" data-tab="par" aria-selected="false">Paraphrase</button>
     <button class="tab" role="tab" data-tab="goal" aria-selected="false">Goals</button>
+    <button class="tab" role="tab" data-tab="words" aria-selected="false">Words</button>
   </div>
 
 <style>
@@ -145,6 +146,7 @@ button{cursor:pointer}
       <button class="btn" id="bFixAll">Accept all quick fixes</button>
       <button class="btn dark" id="bDeep" hidden>Deep check with Claude</button>
       <span class="status" id="deepStatus"></span>
+      <span class="status" id="ltStatus"></span>
     </div>
     <div id="cards"></div>
   </div>
@@ -162,9 +164,21 @@ button{cursor:pointer}
 .goal{margin-bottom:16px}
 .goal select{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg)}
 .dict{display:flex;flex-wrap:wrap;gap:6px}
+.addw{display:flex;gap:8px;margin:10px 0 4px}
+.addw input{flex:1;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--bg)}
+.wh{font-size:14px;margin:18px 0 8px}.wh span{color:var(--mute);font-weight:400}
+.chip.ro{cursor:default}
+.lm{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0 12px;background:var(--soft)}
+.lm b{color:var(--ink)}
+.prog{height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;width:0;background:var(--cla);transition:width .3s}
+.out ins{text-decoration:none;background:color-mix(in srgb,var(--eng) 24%,transparent);border-radius:3px}
+.tog{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:18px 0 6px;cursor:pointer}
+.tog input{width:18px;height:18px;margin-top:2px;accent-color:var(--ink)}
 </style>
   <div class="pane" id="pPar" hidden>
     <p class="lbl" id="parScope">Rewrites your selected text, or the whole document if nothing is selected.</p>
+    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. It needs a one-time download of about 500 MB (Wi-Fi recommended); your browser keeps the model so it starts faster next time. Your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><button class="btn" id="bLocal">Turn on on-device AI</button> <span class="status" id="lmStatus"></span></div>
     <div class="styles" id="styles"></div>
     <textarea class="voice" id="voice" hidden placeholder="Describe your voice, e.g. warm, direct, short sentences, no jargon"></textarea>
     <button class="btn dark" id="bPara">Rewrite</button>
@@ -178,8 +192,19 @@ button{cursor:pointer}
     <div class="goal"><p class="lbl">Audience</p><select id="gAud"><option value="general">General</option><option value="knowledgeable">Knowledgeable</option><option value="expert">Expert</option></select></div>
     <div class="goal"><p class="lbl">Domain</p><select id="gDom"><option value="general">General</option><option value="business">Business</option><option value="academic">Academic</option><option value="email">Email</option><option value="casual">Casual</option><option value="creative">Creative</option></select></div>
     <p class="lbl">Formal writing flags contractions and slang; informal writing relaxes them. Expert audiences allow longer sentences.</p>
-    <p class="lbl" style="margin-top:18px">Your dictionary (this visit only)</p>
+    <label class="tog"><input type="checkbox" id="ltOn" checked><span>Online grammar check<br><span class="lbl">Sends your text to the free LanguageTool service (languagetool.org) to catch grammar mistakes the built-in rules miss. Turn off to keep everything on this device.</span></span></label>
+  </div>
+
+  <div class="pane" id="pWords" hidden>
+    <p class="lbl">Add names, work terms or any word Wihtum shouldn't mark as misspelled.</p>
+    <form class="addw" id="addForm"><input id="addWord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a word, or several separated by commas" aria-label="Word to add"><button class="btn dark">Add</button></form>
+    <p class="status" id="addMsg"></p>
+    <h3 class="wh">Added this visit <span id="userCount"></span></h3>
     <div class="dict" id="dictList"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="bCopyWords" disabled>Copy list for GitHub</button></div>
+    <p class="lbl">Words added here last until you close the page. To make them a permanent part of the app, tap <b>Copy list for GitHub</b> and paste the words into <b>custom-words.txt</b> in your GitHub repository.</p>
+    <h3 class="wh">Built into the app <span id="appCount"></span></h3>
+    <div class="dict" id="appList"></div>
   </div>
 </aside>
 </main>
@@ -204,6 +229,7 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clea
 
 let userDict=new Set(),dismissed=new Set();
 let goals={form:'neutral',aud:'general',dom:'general'};
+let appDict=new Set();const known=w=>userDict.has(w)||appDict.has(w);
 let DICT=null,issues=[],aiFinds=[],openKey=null,filter='all',sample=null;
 const CATS={cor:'Correctness',cla:'Clarity',eng:'Engagement',del:'Delivery'};
 const PRI={cor:0,cla:1,del:2,eng:3};
@@ -247,11 +273,11 @@ function analyze(t,g){
   for(const k of tokens){const w=k.w,l=w.toLowerCase().replace(/’/g,"'");
     if(w==='i'&&t[k.e]!=='.'&&t[k.s-1]!=='.'){add(k.s,k.e,'cor','cap','Capitalize “I”','The pronoun “I” is always capitalized.',[fx(k.s,k.e,'I')]);continue}
     if(/^i['’](m|ve|ll|d)$/.test(w)){add(k.s,k.s+1,'cor','cap','Capitalize “I”','The pronoun “I” is always capitalized.',[fx(k.s,k.s+1,'I')]);continue}
-    if(userDict.has(l))continue;
+    if(known(l))continue;
     if(MISS[l]&&!(g.form==='informal'&&l==='alright')){if(/^[A-Z]/.test(w)&&!sentStart(k.s)&&!MISS[w.toLowerCase()])continue;const r=matchCase(w,MISS[l]);add(k.s,k.e,'cor','spell','Correct your spelling',`“${w}” is not spelled correctly.`,[fx(k.s,k.e,r)]);continue}
     if(!DICT||w.length<2||/^[A-Z]/.test(w))continue;
     if(g.form!=='formal'&&SLANG[l])continue;
-    const base=l.replace(/'s$/,'');if(DICT.has(l)||DICT.has(base)||userDict.has(base))continue;
+    const base=l.replace(/'s$/,'');if(DICT.has(l)||DICT.has(base)||known(base))continue;
     if(l.includes("'")&&DICT.has(l.split("'")[0]))continue;
     const sg=suggest(l);
     add(k.s,k.e,'cor','spell','Correct your spelling',sg.length?`“${w}” is not in the dictionary. Did you mean one of these?`:`“${w}” is not in the dictionary. If it is spelled correctly, add it to your dictionary.`,sg.map(x=>fx(k.s,k.e,matchCase(w,x))),{word:l});
@@ -275,6 +301,7 @@ function analyze(t,g){
     [/\bI is\b/g,()=>'I am','Subject–verb agreement','With “I,” use “am.”'],
     [/\b(he|she|it) are\b/gi,m=>m[1]+' is','Subject–verb agreement','With he, she or it, use “is.”'],
     [/\bthere(?:\s+is|['’]s) (many|several|a few|lots of|two|three|four|five|some people)\b/gi,m=>matchCase(m[0],'there are ')+m[1],'Subject–verb agreement','Plural subjects need “there are.”'],
+    [/\b(verify|check|see|confirm|determine|ask|know|wonder|find out|tell me|unsure|sure|whether) is (any|anyone|anybody|anything|there|it|this|that|the|he|she|they|we|you|our|your|their|all|each|every)\b/gi,m=>m[0].replace(/\s+is\s+/i,' if '),'Wrong word','Use “if” or “whether” to introduce a yes-or-no question.'],
     [/\bbetween you and I\b/gi,m=>matchCase(m[0],'between you and me'),'Wrong pronoun','After “between,” use the object pronoun “me.”'],
     [/\bcould care less\b/gi,m=>matchCase(m[0],"couldn't care less"),'Fix the idiom','The idiom is “couldn’t care less.”'],
     [/\bfor all intensive purposes\b/gi,m=>matchCase(m[0],'for all intents and purposes'),'Fix the idiom','The phrase is “for all intents and purposes.”'],
@@ -340,6 +367,7 @@ const dkey=i=>i.kind+'|'+i.orig.toLowerCase();
 
 function check(){const t=ed.value;let list=analyze(t,goals);
   for(const f of aiFinds){let idx=t.indexOf(f.find);if(idx<0)continue;list.push({s:idx,e:idx+f.find.length,c:f.c,kind:'ai',title:f.title,msg:f.msg,orig:f.find,fixes:f.replace!=null?[{s:idx,e:idx+f.find.length,r:f.replace,label:f.replace||'Remove'}]:[],ai:true})}
+  if(lt.on)for(const f of lt.finds){if(t.slice(f.s,f.e)!==f.orig)continue;if(f.word&&known(f.word))continue;list.push({s:f.s,e:f.e,c:f.c,kind:'lt',title:f.title,msg:f.msg,orig:f.orig,fixes:f.reps.map(r=>({s:f.s,e:f.e,r,label:r||'Remove'})),lt:true,word:f.word})}
   list=list.filter(i=>!dismissed.has(dkey(i)));issues=resolve(list);render()}
 
 /* ---------- rendering ---------- */
@@ -366,15 +394,15 @@ function render(){renderMarks();autosize();
 function card(i){const open=i.key===openKey;const head=`<button class="head" data-open="${esc(i.key)}"><span class="dot"></span><span class="o">${esc(i.orig.length>40?i.orig.slice(0,38)+'…':i.orig)}</span><span class="t">· ${esc(i.title)}</span></button>`;
   if(!open)return `<div class="card c-${i.c}">${head}</div>`;
   const f0=i.fixes[0];const diff=f0?`<div class="diff"><s>${esc(i.orig.length>80?i.orig.slice(0,78)+'…':i.orig)}</s>${f0.r||f0.label!=='Remove'?' → ':''}<b>${esc(({Remove:f0.r?'':'','Add space':'add a space','Add period':'add a period','Single space':'one space'})[f0.label]??f0.r)}</b></div>`:'';
-  return `<div class="card open c-${i.c}">${head}<div class="body"><div class="cat">${CATS[i.c]}${i.ai?' · found by Claude':''}</div>${diff}<p>${esc(i.msg)}</p><div class="fixes">${i.fixes.map((f,n)=>`<button class="fix" data-fix="${n}" data-k="${esc(i.key)}">${esc(f.label==='Remove'?'Remove':f.label==='Add space'||f.label==='Add period'||f.label==='Single space'?'Accept':f.r)}</button>`).join('')}${i.rewrite?`<button class="fix" data-rw="${esc(i.key)}">Rewrite sentence</button>`:''}</div><button class="sm" data-dis="${esc(i.key)}">Dismiss</button>${i.kind==='spell'&&i.word?`<button class="sm" data-dict="${esc(i.key)}">Add to dictionary</button>`:''}</div></div>`}
+  return `<div class="card open c-${i.c}">${head}<div class="body"><div class="cat">${CATS[i.c]}${i.ai?' · found by Claude':i.lt?' · LanguageTool':''}</div>${diff}<p>${esc(i.msg)}</p><div class="fixes">${i.fixes.map((f,n)=>`<button class="fix" data-fix="${n}" data-k="${esc(i.key)}">${esc(f.label==='Remove'?'Remove':f.label==='Add space'||f.label==='Add period'||f.label==='Single space'?'Accept':f.r)}</button>`).join('')}${i.rewrite?`<button class="fix" data-rw="${esc(i.key)}">Rewrite sentence</button>`:''}</div><button class="sm" data-dis="${esc(i.key)}">Dismiss</button>${i.word?`<button class="sm" data-dict="${esc(i.key)}">Add to dictionary</button>`:''}</div></div>`}
 
 /* ---------- editing ---------- */
 const hist=[];
 function setText(v){ed.focus({preventScroll:true});ed.select();let ok=false;try{ok=v?document.execCommand('insertText',false,v):(ed.value?document.execCommand('delete'):true)}catch(e){}if(!ok){hist.push(ed.value);ed.value=v}after()}
 function replaceRange(s,e,r){ed.focus({preventScroll:true});ed.setSelectionRange(s,e);let ok=false;try{ok=document.execCommand('insertText',false,r)}catch(e){}if(!ok){hist.push(ed.value);ed.setRangeText(r,s,e,'end')}after()}
 let last=ed.value,timer;
-function after(){shift(last,ed.value);last=ed.value;renderMarks();autosize();clearTimeout(timer);timer=setTimeout(check,220)}
-function shift(o,nv){let p=0;const m=Math.min(o.length,nv.length);while(p<m&&o[p]===nv[p])p++;let so=o.length,sn=nv.length;while(so>p&&sn>p&&o[so-1]===nv[sn-1]){so--;sn--}const d=sn-so;issues=issues.filter(i=>i.e<=p||i.s>=so).map(i=>i.s>=so&&d?Object.assign({},i,{s:i.s+d,e:i.e+d,fixes:i.fixes.map(f=>({...f,s:f.s+d,e:f.e+d}))}):i)}
+function after(){scheduleLT();shift(last,ed.value);last=ed.value;renderMarks();autosize();clearTimeout(timer);timer=setTimeout(check,220)}
+function shift(o,nv){let p=0;const m=Math.min(o.length,nv.length);while(p<m&&o[p]===nv[p])p++;let so=o.length,sn=nv.length;while(so>p&&sn>p&&o[so-1]===nv[sn-1]){so--;sn--}const d=sn-so;issues=issues.filter(i=>i.e<=p||i.s>=so).map(i=>i.s>=so&&d?Object.assign({},i,{s:i.s+d,e:i.e+d,fixes:i.fixes.map(f=>({...f,s:f.s+d,e:f.e+d}))}):i);lt.finds=lt.finds.filter(f=>f.e<=p||f.s>=so).map(f=>f.s>=so&&d?{...f,s:f.s+d,e:f.e+d}:f)}
 ed.addEventListener('input',after);
 const byKey=k=>issues.find(i=>i.key===k);
 function openIssue(k,scroll){openKey=k;render();if(scroll){const c=document.querySelector('.card.open');if(c)c.scrollIntoView({block:'nearest'})}}
@@ -392,7 +420,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(d.tab){switchTab(d.tab)}
   else if(d.undict){userDict.delete(d.undict);renderDict();check()}
 });
-function switchTab(t){document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));$('#pSug').hidden=t!=='sug';$('#pPar').hidden=t!=='par';$('#pGoal').hidden=t!=='goal'}
+function switchTab(t){document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));$('#pSug').hidden=t!=='sug';$('#pPar').hidden=t!=='par';$('#pGoal').hidden=t!=='goal';$('#pWords').hidden=t!=='words'}
 $('#bFixAll').onclick=()=>{const t=ed.value;const fx=issues.filter(i=>(filter==='all'||i.c===filter)&&i.fixes.length===1).map(i=>i.fixes[0]).sort((a,b)=>b.s-a.s);let v=t,lastS=Infinity,n=0;for(const f of fx){if(f.e>lastS)continue;v=v.slice(0,f.s)+f.r+v.slice(f.e);lastS=f.s;n++}openKey=null;setText(v);toast(`Applied ${n} fix${n===1?'':'es'}`)};
 $('#bUndo').onclick=()=>{ed.focus();let ok=false;try{ok=document.execCommand('undo')}catch(e){}if(!ok&&hist.length){ed.value=hist.pop()}after()};
 $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ed.value);toast('Copied to clipboard')}catch(e){ed.select();toast('Press Ctrl+C to copy')}};
@@ -406,11 +434,21 @@ window.addEventListener('resize',()=>{autosize()});
 
 /* ---------- goals & dictionary ---------- */
 ['Form','Aud','Dom'].forEach(k=>{const s=$('#g'+k),key=k.toLowerCase();s.value=goals[key];s.onchange=()=>{goals[key]=s.value;check()}});
-function renderDict(){const w=[...userDict].sort();$('#dictList').innerHTML=w.length?w.map(x=>`<button class="chip" data-undict="${esc(x)}" title="Remove from dictionary">${esc(x)} ✕</button>`).join(''):'<span class="status">Words you add will show here.</span>'}
+function renderDict(){const w=[...userDict].sort(),a=[...appDict].sort();
+  $('#dictList').innerHTML=w.length?w.map(x=>`<button class="chip" data-undict="${esc(x)}" title="Remove this word">${esc(x)} ✕</button>`).join(''):'<span class="status">No words added yet.</span>';
+  $('#userCount').textContent=w.length?`(${w.length})`:'';$('#bCopyWords').disabled=!w.length;
+  $('#appCount').textContent=a.length?`(${a.length})`:'';
+  $('#appList').innerHTML=a.length?a.map(x=>`<span class="chip ro">${esc(x)}</span>`).join(''):'<span class="status">None yet. Words in custom-words.txt show here.</span>'}
+function addWords(raw){const words=raw.split(/[,\n;]+/).map(x=>x.trim().toLowerCase().replace(/’/g,"'")).filter(Boolean);const ok=[],bad=[],had=[];
+  for(const w of words){if(!/^[a-z0-9][a-z0-9'.-]*$/i.test(w)||w.length>40)bad.push(w);else if(known(w)||(DICT&&DICT.has(w)))had.push(w);else{userDict.add(w);ok.push(w)}}
+  $('#addMsg').textContent=[ok.length?`Added ${ok.join(', ')}.`:'',had.length?`Already known: ${had.join(', ')}.`:'',bad.length?`Skipped (letters, numbers, ' . - only, no spaces): ${bad.join(', ')}.`:''].filter(Boolean).join(' ');
+  if(ok.length){renderDict();check()}}
+$('#addForm').addEventListener('submit',e=>{e.preventDefault();const i=$('#addWord');if(i.value.trim()){addWords(i.value);i.value=''}});
+$('#bCopyWords').onclick=async()=>{const txt=[...userDict].sort().join('\n');try{await navigator.clipboard.writeText(txt);toast('Copied — paste into custom-words.txt on GitHub')}catch(e){$('#addMsg').textContent='Copy was blocked. Words: '+txt.replace(/\n/g,', ')}};
 
 /* ---------- paraphraser ---------- */
-const STYLES=[['professional','Professional'],['streamlined','Streamlined'],['academic','Academic'],['friendly','Friendly','human & warm'],['simple','Simple'],['creative','Creative','Claude'],['custom','Your own voice','Claude']];
-$('#styles').innerHTML=STYLES.map(([v,l,n],i)=>`<label class="sty" data-ai="${n==='Claude'?1:0}"><input type="radio" name="sty" value="${v}" ${i===0?'checked':''}>${l}${n?`<small>${n}</small>`:''}</label>`).join('');
+const STYLES=[['grammar','Fix grammar only','minimal changes'],['professional','Professional'],['streamlined','Streamlined'],['academic','Academic'],['friendly','Friendly','human & warm'],['simple','Simple'],['creative','Creative','AI'],['custom','Your own voice','AI']];
+$('#styles').innerHTML=STYLES.map(([v,l,n],i)=>`<label class="sty" data-ai="${n==='AI'?1:0}"><input type="radio" name="sty" value="${v}" ${i===0?'checked':''}>${l}${n?`<small>${n}</small>`:''}</label>`).join('');
 $('#styles').addEventListener('change',()=>{$('#voice').hidden=styleVal()!=='custom'});
 const styleVal=()=>document.querySelector('input[name=sty]:checked').value;
 
@@ -432,21 +470,69 @@ function offlineRewrite(t,st){
   return tidy(x);
 }
 let pr=null,ctrl=null;
+const DESC={grammar:'Correct only the grammar, spelling and punctuation mistakes. Change as little as possible and keep the wording.',professional:'Rewrite the text in a professional tone: polished, clear, confident and courteous, suitable for work.',streamlined:'Rewrite the text to be as concise as possible. Cut every unnecessary word.',academic:'Rewrite the text in an academic style: formal, precise and objective.',friendly:'Rewrite the text to sound friendly and human: warm, natural and conversational.',simple:'Rewrite the text in plain, simple English with short sentences and everyday words.',creative:'Rewrite the text creatively, with vivid, fresh word choices and varied rhythm, keeping the meaning.',custom:'Rewrite the text in this voice: '};
+const AIONLY=['creative','custom'];
+function diffHTML(a,b){const A=a.split(/(\s+)/),B=b.split(/(\s+)/);if(A.length*B.length>4e6)return esc(b);const n=A.length,m=B.length,L=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);let i=0,j=0,h='',ins='';const flush=()=>{if(ins){h+=/\S/.test(ins)?`<ins>${esc(ins)}</ins>`:esc(ins);ins=''}};while(j<m){if(i<n&&A[i]===B[j]){flush();h+=esc(B[j]);i++;j++}else if(i<n&&L[i+1][j]>=L[i][j+1])i++;else{ins+=B[j];j++}}flush();return h}
+const cleanAI=x=>x.trim().replace(/^(here(?:'s| is)[^:\n]*:\s*)/i,'').replace(/^["“]([\s\S]*)["”]$/,'$1').trim();
+async function localRewrite(orig,st,onText){const T=LOCAL.T,gen=LOCAL.gen;const desc=DESC[st]+(st==='custom'?($('#voice').value.trim()||'clear and natural'):'');
+  const parts=orig.split(/(\n+)/);let done='';
+  for(const part of parts){if(!part.trim()){done+=part;onText(done);continue}let acc='';
+    const streamer=new T.TextStreamer(gen.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:x=>{acc+=x;onText(done+acc)}});
+    const n=gen.tokenizer.encode(part).length;
+    const res=await gen([{role:'system',content:'You are an expert English editor. Follow the instruction exactly. Keep the meaning and every fact, add nothing new, and reply with only the rewritten text.'},{role:'user',content:`${desc}\n\nText:\n${part}`}],{max_new_tokens:Math.min(1200,Math.round(n*1.8)+40),do_sample:false,repetition_penalty:1.05,streamer});
+    const g=res[0].generated_text;done+=cleanAI(Array.isArray(g)?g.at(-1).content:acc);onText(done)}
+  return done}
 async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?sel.s:0,e=has?sel.e:ed.value.length;const orig=ed.value.slice(s,e);const out=$('#parOut');
   if(!orig.trim()){out.textContent='Write or select some text first.';return}
-  pr={s,e,orig,text:''};$('#bParRep').disabled=$('#bParCopy').disabled=true;
-  if(sample){if(ctrl)ctrl.abort();ctrl=new AbortController();const desc={professional:'professional: polished, confident and courteous, suitable for work',streamlined:'streamlined: as concise as possible, cut every unnecessary word',academic:'academic: formal, precise and objective, suitable for a paper',friendly:'friendly and human: warm, natural, conversational, like a person talking',simple:'simple: plain English, short sentences, everyday words, easy for anyone to read',creative:'creative: vivid, fresh word choices and varied rhythm, while keeping the meaning',custom:'this voice described by the writer: '+($('#voice').value.trim()||'clear and natural')}[st];
-    out.textContent='Rewriting…';$('#parMode').textContent='Using Claude';
-    try{const r=await sample(`Rewrite the text below in this style — ${desc}.\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>{out.textContent=text}});pr.text=r.text.trim();out.textContent=pr.text}
-    catch(err){if(err&&err.code==='not_granted'){sample=null;updateAI();return runPara()}if(err&&err.name==='AbortError')return;out.textContent=(err&&err.code==='rate_limited')?'Claude is busy right now. Try again in a moment.':'Claude could not rewrite this. Using offline rules instead.';if(!['creative','custom'].includes(st)){pr.text=offlineRewrite(orig,st);out.textContent=pr.text}}
-  }else{if(['creative','custom'].includes(st)){out.textContent='Creative and custom voices need Claude, which is not available here. Pick another style.';return}pr.text=offlineRewrite(orig,st);out.textContent=pr.text===orig?'No changes for this style — your text already fits it.':pr.text;$('#parMode').textContent='Offline rules'}
-  if(pr.text&&pr.text!==orig){$('#bParRep').disabled=$('#bParCopy').disabled=false}}
+  pr={s,e,orig,text:''};$('#bParRep').disabled=$('#bParCopy').disabled=true;$('#bPara').disabled=true;
+  const live=t=>{out.textContent=t};
+  try{
+    if(sample){if(ctrl)ctrl.abort();ctrl=new AbortController();out.textContent='Rewriting…';
+      try{const r=await sample(`${DESC[st]}${st==='custom'?($('#voice').value.trim()||'clear and natural'):''}\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>live(text)});pr.text=cleanAI(r.text)}
+      catch(err){if(err&&err.code==='not_granted'){sample=null;updateAI();$('#bPara').disabled=false;return runPara()}if(err&&err.name==='AbortError')return;if(AIONLY.includes(st)){out.textContent=(err&&err.code==='rate_limited')?'Claude is busy right now. Try again in a moment.':'Claude could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st)}
+    }else if(LOCAL.gen){out.textContent='Thinking…';pr.text=await localRewrite(orig,st,live)}
+    else{if(AIONLY.includes(st)){out.textContent='Creative and Your own voice need AI. Turn on on-device AI above, then try again.';return}pr.text=offlineRewrite(orig,st)}
+    if(!pr.text||pr.text===orig){pr.text='';out.textContent=sample||LOCAL.gen?'No changes needed — your text already fits this style.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
+    out.innerHTML=diffHTML(orig,pr.text);$('#bParRep').disabled=$('#bParCopy').disabled=false;
+  }catch(err){out.textContent='Something went wrong while rewriting. Please try again.'}
+  finally{$('#bPara').disabled=false}}
 $('#bPara').onclick=runPara;
+
+/* ---------- on-device AI (Transformers.js) ---------- */
+const LOCAL={id:'onnx-community/Qwen2.5-0.5B-Instruct',gen:null,T:null,loading:false};
+async function loadLocal(){if(LOCAL.gen||LOCAL.loading)return;LOCAL.loading=true;const st=$('#lmStatus'),bar=$('#lmBar');$('#bLocal').disabled=true;$('#lmProg').hidden=false;
+  try{st.textContent='Loading the AI library…';
+    const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js');
+    let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
+    const files={};
+    LOCAL.gen=await T.pipeline('text-generation',LOCAL.id,{device:gpu?'webgpu':'wasm',dtype:gpu?'q4f16':'q8',progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`Downloading… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Starting the AI…'}});
+    LOCAL.T=T;$('#lmProg').hidden=true;$('#bLocal').hidden=true;st.textContent=`On-device AI is ready (${gpu?'fast GPU':'slower CPU'} mode).`;updateAI();
+  }catch(e){st.textContent='Could not start the AI. Check your connection and try again.';$('#bLocal').disabled=false;$('#lmProg').hidden=true}
+  LOCAL.loading=false}
+$('#bLocal').onclick=loadLocal;
+
+/* ---------- LanguageTool online check ---------- */
+const lt={on:true,finds:[],last:'',timer:0,busy:false,blocked:false,lastAt:0};
+const setLT=m=>{$('#ltStatus').textContent=m};
+function scheduleLT(){clearTimeout(lt.timer);if(!lt.on||lt.blocked)return;lt.timer=setTimeout(runLT,1500)}
+async function runLT(){const t=ed.value;if(!lt.on||lt.blocked||t===lt.last)return;if(!t.trim()||t.length>20000){lt.finds=[];lt.last=t;setLT(t.length>20000?'Text too long for the online check':'');return}
+  const wait=lt.lastAt+3500-Date.now();if(wait>0||lt.busy){lt.timer=setTimeout(runLT,Math.max(wait,800));return}
+  lt.busy=true;lt.lastAt=Date.now();setLT('Checking online…');
+  try{const r=await fetch('https://api.languagetool.org/v2/check',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({text:t,language:'en-US'})});
+    if(r.status===429){setLT('Online check is busy, retrying soon…');lt.busy=false;lt.timer=setTimeout(runLT,15000);return}
+    if(!r.ok)throw new Error('http');const j=await r.json();lt.busy=false;
+    if(ed.value!==t){scheduleLT();return}
+    lt.last=t;lt.finds=(j.matches||[]).map(m=>{const s=m.offset,e=s+m.length,type=(m.rule&&m.rule.issueType)||'';return{s,e,orig:t.slice(s,e),c:/misspelling|grammar|typographical|duplication|whitespace|locale/.test(type)?'cor':'cla',title:m.shortMessage||(m.rule&&m.rule.category&&m.rule.category.name)||'Suggestion',msg:m.message||'',reps:(m.replacements||[]).slice(0,3).map(x=>x.value),word:type==='misspelling'?t.slice(s,e).toLowerCase():null}});
+    setLT(navigator.onLine===false?'':'Online check is up to date');check();
+  }catch(e){lt.busy=false;if(navigator.onLine===false){setLT('Offline — using built-in rules');lt.timer=setTimeout(runLT,20000)}else{lt.blocked=true;setLT('')}}}
+$('#ltOn').onchange=e=>{lt.on=e.target.checked;if(lt.on){lt.last='';lt.blocked=false;scheduleLT()}else{clearTimeout(lt.timer);lt.finds=[];setLT('')}check()};
+window.addEventListener('online',()=>{lt.blocked=false;lt.last='';scheduleLT()});
+
 $('#bParRep').onclick=()=>{if(!pr||!pr.text)return;let s=pr.s;if(ed.value.slice(s,pr.e)!==pr.orig){s=ed.value.indexOf(pr.orig);if(s<0){toast('The original text has changed');return}}replaceRange(s,s+pr.orig.length,pr.text);$('#bParRep').disabled=true;sel={s:0,e:0};trackSel();toast('Replaced')};
 $('#bParCopy').onclick=async()=>{try{await navigator.clipboard.writeText(pr.text);toast('Copied')}catch(e){toast('Copy was blocked')}};
 
 /* ---------- Claude deep check ---------- */
-function updateAI(){$('#bDeep').hidden=!sample;document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample));$('#parMode').textContent=sample?'Using Claude':'Offline rules'}
+function updateAI(){$('#bDeep').hidden=!sample;$("#lmBox").hidden=!!sample;document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample&&!LOCAL.gen));$('#parMode').textContent=sample?'Using Claude':LOCAL.gen?'Using on-device AI':'Built-in rules'}
 $('#bDeep').onclick=async()=>{const t=ed.value;if(!t.trim()||!sample)return;const st=$('#deepStatus');st.textContent='Claude is reading…';$('#bDeep').disabled=true;
   const prompt=`You are a meticulous English copy editor. Find grammar, spelling, punctuation, word-choice, clarity, engagement and tone problems in the text below. Goals — formality: ${goals.form}, audience: ${goals.aud}, domain: ${goals.dom}.\nReturn ONLY a JSON array (max 25 items). Each item: {"find": exact substring copied from the text (1–12 words, long enough to be unique), "replace": the corrected substring (empty string to delete), "category": "correctness"|"clarity"|"engagement"|"delivery", "title": 2–5 word label, "explanation": one short sentence}. Return [] if the text is already good.\n\nTEXT:\n${t}`;
   try{let v;try{v=await sample.json(prompt,{modelTier:'complex'})}catch(e){if(e&&e.code)throw e;const r=await sample(prompt,{modelTier:'complex'});v=JSON.parse(r.text.slice(r.text.indexOf('['),r.text.lastIndexOf(']')+1))}
@@ -467,7 +553,8 @@ Purple underlines are about delivery. I think this paragraph is kinda informal, 
 
 However this is only a sample. Click any underline or card, then choose Accept or Dismiss`;
 ed.value=SAMPLE;last=ed.value;
-renderDict();updateAI();check();
+renderDict();updateAI();check();scheduleLT();
+fetch('custom-words.txt',{cache:'no-cache'}).then(r=>r.ok?r.text():'').then(txt=>{for(let w of txt.split('\n')){w=w.trim().toLowerCase();if(w&&!w.startsWith('#'))appDict.add(w)}renderDict();check()}).catch(()=>{});
 fetch('words.txt').then(r=>r.ok?r.text():Promise.reject()).then(txt=>{DICT=new Map();txt.split('\n').forEach((w,i)=>{if(w)DICT.set(w,i)});check()}).catch(()=>{});
 /* ---------- install as an app ---------- */
 let deferred=null;const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;

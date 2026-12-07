@@ -1,0 +1,5 @@
+# Wihtum custom words
+# Add one word per line. Wihtum will never mark these as misspelled.
+# Lines starting with # are ignored. Letters are not case-sensitive.
+wihtum
+kql
