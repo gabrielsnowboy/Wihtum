@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wihtum</title>
+<link rel="icon" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wihtum">
+<link rel="apple-touch-icon" href="logo.png">
+<meta name="description" content="Wihtum is a free English grammar checker. Paste your text to fix spelling, grammar, clarity and tone. Nothing is saved.">
+<meta name="theme-color" content="#ffffff">
+<meta name="claude:search" content="Wihtum is an English grammar and writing checker that works like a writing assistant: type or paste text and it underlines spelling, grammar, clarity, engagement and tone problems, with suggestion cards to accept or dismiss and an overall writing score. It also has a paraphraser that rewrites text in professional, streamlined, academic, friendly, simple or creative styles. It looks like a clean white editor with a side panel of suggestions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact, a tool that tells you plainly what to fix
+   IDEA: a proof sheet on a drafting table: clean page, margin notes beside it
+   PICTURE: the live editor itself with coloured underlines, notes in the margin panel
+   COLOUR and TYPE: white page, black ink, concrete planes, safety yellow only on the score; Hanken Grotesk
+   LAYOUT: editor left, sticky margin panel right; stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ecebe7);--mute:light-dark(#5d5d58,#a3a29c);--plane:light-dark(#d8d8d4,#2b2b29);--soft:light-dark(#f2f2ef,#222220);--line:light-dark(#cfcfca,#3a3a37);--acc:#ffe600;--cor:light-dark(#d4282e,#ff6b6f);--cla:light-dark(#2f5bd3,#86a2ff);--eng:light-dark(#18835a,#4fd08f);--del:light-dark(#7d3fc2,#bf93f2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--plane);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.c-cor{--c:var(--cor)}.c-cla{--c:var(--cla)}.c-eng{--c:var(--eng)}.c-del{--c:var(--del)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px max(3vw,14px);background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;letter-spacing:-.01em}
+.brand small{font-weight:400;font-size:13px;color:var(--mute);display:block;line-height:1.1}
+.doc{flex:1 1 180px;font-size:13px;color:var(--mute);padding:0 10px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.btn{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:14px;font-weight:500}
+.btn:hover{background:var(--soft)}
+.btn.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.warn{border-color:var(--cor);color:var(--cor)}
+.btn:disabled{opacity:.45;cursor:default}
+</style>
+<header class="top">
+  <div class="brand">
+    <img src="logo.png" alt="" width="55" height="42" style="display:block">
+    <div>Wihtum<small>Free grammar checker</small></div>
+  </div>
+  <div class="acts">
+    <button class="btn dark" id="bInstall" hidden>Install app</button>
+    <button class="btn" id="bImport">Import</button>
+    <button class="btn" id="bUndo">Undo</button>
+    <button class="btn" id="bCopy">Copy text</button>
+    <button class="btn" id="bClear">Clear</button>
+  </div>
+  <input type="file" id="file" accept=".txt,.md,.text,.docx" hidden>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:20px max(3vw,14px);max-width:1360px;margin:0 auto;align-items:start}
+.paper{background:var(--bg);border-radius:10px;box-shadow:0 1px 0 var(--line),0 12px 30px -18px rgba(0,0,0,.35)}
+.note{margin:0;padding:14px 28px 0;font-size:13px;color:var(--mute)}
+.stage{position:relative}
+#hl,#ed{margin:0;padding:22px 28px 40px;font:400 18px/1.75 "Hanken Grotesk",system-ui,sans-serif;letter-spacing:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4}
+#hl{position:absolute;inset:0;color:transparent;pointer-events:none;overflow:hidden}
+#ed{position:relative;display:block;width:100%;min-height:62vh;border:0;background:transparent;resize:none;overflow:hidden;outline:none;caret-color:var(--ink)}
+#ed::placeholder{color:var(--mute)}
+#hl mark{color:transparent;background:transparent;border-bottom:2.5px solid var(--c);border-radius:1px}
+#hl mark.on{background:color-mix(in srgb,var(--c) 22%,transparent)}
+.foot{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 28px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.foot b{color:var(--ink);font-weight:600}
+</style>
+<main class="wrap">
+<section class="paper" aria-label="Editor">
+  <p class="note" id="sampleNote">Sample text with planted mistakes — replace it with your own writing.</p>
+  <div class="stage">
+    <div id="hl" aria-hidden="true"></div>
+    <textarea id="ed" spellcheck="false" autocomplete="off" autocapitalize="sentences" aria-label="Your text" placeholder="Type or paste your text here…"></textarea>
+  </div>
+  <div class="foot" id="stats"></div>
+</section>
+
+<style>
+.panel{position:sticky;top:76px;max-height:calc(100vh - 92px);display:flex;flex-direction:column;background:var(--bg);border-radius:10px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
+.score{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;padding:18px;border-bottom:1px solid var(--line)}
+.dial{width:92px;height:92px;background:var(--acc);color:#111;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.dial b{font-size:40px;font-weight:700;letter-spacing:-.02em}
+.dial span{font-size:12px;margin-top:6px}
+.meters{display:grid;gap:7px;align-content:center}
+.meter{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 10px;align-items:center;font-size:13px;background:none;border:0;padding:2px 0;text-align:left}
+.meter .bar{grid-column:1/-1;height:4px;background:var(--soft);border-radius:2px;overflow:hidden}
+.meter .bar i{display:block;height:100%;background:var(--c);transition:width .4s}
+.meter em{font-style:normal;color:var(--mute);text-align:right;white-space:nowrap}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tab{flex:1;min-height:46px;border:0;background:none;font-weight:600;font-size:14px;color:var(--mute);border-bottom:2px solid transparent}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.pane{overflow:auto;padding:14px 16px 20px;flex:1}
+.pane[hidden]{display:none}
+</style>
+<aside class="panel" aria-label="Writing assistant">
+  <div class="score">
+    <div class="dial"><b id="scoreNum">—</b><span>score</span></div>
+    <div class="meters" id="meters"></div>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="sug" aria-selected="true">Suggestions</button>
+    <button class="tab" role="tab" data-tab="par" aria-selected="false">Paraphrase</button>
+    <button class="tab" role="tab" data-tab="goal" aria-selected="false">Goals</button>
+  </div>
+
+<style>
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{min-height:34px;padding:0 11px;border-radius:17px;border:1px solid var(--line);background:none;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--c,var(--mute));flex:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.status{font-size:13px;color:var(--mute)}
+.card{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:var(--bg)}
+.card.open{border-color:var(--c);box-shadow:0 6px 18px -12px rgba(0,0,0,.5)}
+.head{display:flex;gap:9px;align-items:center;width:100%;min-height:46px;padding:8px 12px;background:none;border:0;text-align:left;font-size:14px}
+.head .o{font-weight:600;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head .t{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.body{padding:0 14px 14px}
+.cat{font-size:12px;color:var(--c);font-weight:600;margin-bottom:6px}
+.diff{font-size:16px;margin-bottom:6px;overflow-wrap:anywhere}
+.diff s{color:var(--cor);text-decoration-thickness:2px}
+.body p{margin:0 0 12px;font-size:14px;color:var(--mute)}
+.fixes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.fix{min-height:38px;padding:0 14px;border-radius:7px;border:0;background:var(--c);color:var(--bg);font-weight:600;font-size:15px;overflow-wrap:anywhere;text-align:left}
+.sm{min-height:36px;padding:0 10px;border:0;background:none;color:var(--mute);font-size:13px;border-radius:6px}
+.sm:hover{background:var(--soft);color:var(--ink)}
+.empty{text-align:center;padding:30px 10px;color:var(--mute)}
+.empty svg{display:block;margin:0 auto 10px}
+</style>
+  <div class="pane" id="pSug">
+    <div class="chips" id="filters"></div>
+    <div class="row">
+      <button class="btn" id="bFixAll">Accept all quick fixes</button>
+      <button class="btn dark" id="bDeep" hidden>Deep check with Claude</button>
+      <span class="status" id="deepStatus"></span>
+    </div>
+    <div id="cards"></div>
+  </div>
+
+<style>
+.styles{display:grid;gap:6px;margin:10px 0 12px}
+.sty{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-size:15px;cursor:pointer}
+.sty:has(input:checked){border-color:var(--ink);background:var(--soft);font-weight:600}
+.sty input{accent-color:var(--ink);width:16px;height:16px}
+.sty small{margin-left:auto;color:var(--mute);font-weight:400;font-size:12px}
+.sty.off{opacity:.45;cursor:not-allowed}
+.voice{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;background:var(--bg);margin-bottom:10px}
+.out{border:1px dashed var(--line);border-radius:8px;padding:12px;min-height:80px;white-space:pre-wrap;font-size:15px;margin:10px 0}
+.lbl{font-size:13px;color:var(--mute);margin:0 0 4px}
+.goal{margin-bottom:16px}
+.goal select{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg)}
+.dict{display:flex;flex-wrap:wrap;gap:6px}
+</style>
+  <div class="pane" id="pPar" hidden>
+    <p class="lbl" id="parScope">Rewrites your selected text, or the whole document if nothing is selected.</p>
+    <div class="styles" id="styles"></div>
+    <textarea class="voice" id="voice" hidden placeholder="Describe your voice, e.g. warm, direct, short sentences, no jargon"></textarea>
+    <button class="btn dark" id="bPara">Rewrite</button>
+    <span class="status" id="parMode"></span>
+    <div class="out" id="parOut" aria-live="polite"></div>
+    <div class="row"><button class="btn" id="bParRep" disabled>Replace in document</button><button class="btn" id="bParCopy" disabled>Copy</button></div>
+  </div>
+
+  <div class="pane" id="pGoal" hidden>
+    <div class="goal"><p class="lbl">Formality</p><select id="gForm"><option value="informal">Informal</option><option value="neutral">Neutral</option><option value="formal">Formal</option></select></div>
+    <div class="goal"><p class="lbl">Audience</p><select id="gAud"><option value="general">General</option><option value="knowledgeable">Knowledgeable</option><option value="expert">Expert</option></select></div>
+    <div class="goal"><p class="lbl">Domain</p><select id="gDom"><option value="general">General</option><option value="business">Business</option><option value="academic">Academic</option><option value="email">Email</option><option value="casual">Casual</option><option value="creative">Creative</option></select></div>
+    <p class="lbl">Formal writing flags contractions and slang; informal writing relaxes them. Expert audiences allow longer sentences.</p>
+    <p class="lbl" style="margin-top:18px">Your dictionary (this visit only)</p>
+    <div class="dict" id="dictList"></div>
+  </div>
+</aside>
+</main>
+
+<style>
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,30px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;transition:.25s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.panel{position:static;max-height:none}.pane{max-height:none}}
+@media(max-width:600px){#hl,#ed{padding:16px 16px 30px;font-size:17px}.note,.foot{padding-inline:16px}.top{gap:8px}.btn{padding:0 10px}.wrap{padding:12px 8px;gap:12px}.dial{width:78px;height:78px}.dial b{font-size:34px}}
+</style>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const ed=$('#ed'),hl=$('#hl');
+try{Object.keys(localStorage).filter(k=>k.startsWith('wihtim:')).forEach(k=>localStorage.removeItem(k))}catch(e){}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const matchCase=(o,r)=>{if(!r)return r;if(o.length>1&&o===o.toUpperCase()&&/[A-Z]/.test(o))return r.toUpperCase();if(/^[A-Z]/.test(o))return cap(r);return r};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),m.length>40?4500:1800)};
+
+let userDict=new Set(),dismissed=new Set();
+let goals={form:'neutral',aud:'general',dom:'general'};
+let DICT=null,issues=[],aiFinds=[],openKey=null,filter='all',sample=null;
+const CATS={cor:'Correctness',cla:'Clarity',eng:'Engagement',del:'Delivery'};
+const PRI={cor:0,cla:1,del:2,eng:3};
+
+/* ---------- word data ---------- */
+const MISS={teh:'the',recieve:'receive',recieved:'received',seperate:'separate',seperately:'separately',definately:'definitely',definatly:'definitely',occured:'occurred',occurence:'occurrence',untill:'until',wich:'which',alot:'a lot',becuase:'because',beacuse:'because',accomodate:'accommodate',adress:'address',arguement:'argument',beleive:'believe',belive:'believe',calender:'calendar',comming:'coming',concious:'conscious',embarass:'embarrass',enviroment:'environment',existance:'existence',goverment:'government',grammer:'grammar',happend:'happened',independant:'independent',knowlege:'knowledge',libary:'library',mispell:'misspell',mispelled:'misspelled',neccessary:'necessary',necesary:'necessary',noticable:'noticeable',occassion:'occasion',persistant:'persistent',posession:'possession',prefered:'preferred',publically:'publicly',recomend:'recommend',reccomend:'recommend',refered:'referred',relevent:'relevant',rythm:'rhythm',sucess:'success',succesful:'successful',successfull:'successful',suprise:'surprise',tommorow:'tomorrow',tomorow:'tomorrow',truely:'truly',wierd:'weird',writting:'writing',thier:'their',freind:'friend',freinds:'friends',begining:'beginning',buisness:'business',bussiness:'business',completly:'completely',curent:'current',diffrent:'different',finaly:'finally',foward:'forward',garantee:'guarantee',harrass:'harass',immediatly:'immediately',interupt:'interrupt',liason:'liaison',millenium:'millennium',minature:'miniature',paralel:'parallel',peice:'piece',posible:'possible',realy:'really',sieze:'seize',similiar:'similar',speach:'speech',strenght:'strength',temperture:'temperature',tounge:'tongue',vaccuum:'vacuum',youre:"you're",dont:"don't",doesnt:"doesn't",didnt:"didn't",isnt:"isn't",wasnt:"wasn't",arent:"aren't",werent:"weren't",shouldnt:"shouldn't",couldnt:"couldn't",wouldnt:"wouldn't",havent:"haven't",hasnt:"hasn't",thats:"that's",theyre:"they're",im:"I'm",ive:"I've",aswell:'as well',infact:'in fact',alright:'all right',acheive:'achieve',acheived:'achieved',agressive:'aggressive',apparantly:'apparently',appearence:'appearance',basicly:'basically',beggining:'beginning',catagory:'category',cemetary:'cemetery',changable:'changeable',collegue:'colleague',comitted:'committed',commited:'committed',concensus:'consensus',decieve:'deceive',dissapoint:'disappoint',dissapointed:'disappointed',ecstacy:'ecstasy',excercise:'exercise',exersize:'exercise',familar:'familiar',fourty:'forty',goverment:'government',gaurd:'guard',heighth:'height',humerous:'humorous',ignorence:'ignorance',insistant:'insistent',jewelery:'jewelry',judgement:'judgment',lenght:'length',lisence:'license',maintainance:'maintenance',manuever:'maneuver',mischevious:'mischievous',neice:'niece',ninty:'ninety',occuring:'occurring',oppurtunity:'opportunity',opportunaty:'opportunity',pavillion:'pavilion',percieve:'perceive',perseverence:'perseverance',playwrite:'playwright',priviledge:'privilege',pronounciation:'pronunciation',questionaire:'questionnaire',reciept:'receipt',referance:'reference',religous:'religious',remeber:'remember',resistence:'resistance',responsability:'responsibility',restaraunt:'restaurant',resturant:'restaurant',sacrilegous:'sacrilegious',scedule:'schedule',shedule:'schedule',sentance:'sentence',sergent:'sergeant',supercede:'supersede',threshhold:'threshold',tendancy:'tendency',togehter:'together',tyrany:'tyranny',underate:'underrate',vegtable:'vegetable',visable:'visible',wether:'whether',whereever:'wherever',wheras:'whereas',yatch:'yacht',useing:'using',woudl:'would',coudl:'could',hte:'the',adn:'and',taht:'that',waht:'what',ot:'to',fo:'of',recieving:'receiving',untill:'until',arround:'around',beautifull:'beautiful',beatiful:'beautiful',carefull:'careful',helpfull:'helpful',usefull:'useful',wonderfull:'wonderful',finnaly:'finally',genious:'genius',greatful:'grateful',hight:'height',intresting:'interesting',interesing:'interesting',probaly:'probably',probly:'probably',suposed:'supposed',realise:null,thru:'through',tho:null,ur:null,u:null,irregardless:'regardless'};
+for(const k in MISS)if(MISS[k]==null)delete MISS[k];
+
+const SLANG={gonna:'going to',wanna:'want to',gotta:'have to',kinda:'kind of',sorta:'sort of',ya:'you',u:'you',ur:'your',pls:'please',plz:'please',thx:'thanks',tho:'though',cuz:'because',coz:'because',btw:'by the way',idk:"I don't know",imo:'in my opinion',dunno:"don't know",lemme:'let me',gimme:'give me',yeah:'yes',yep:'yes',nope:'no',ok:'okay'};
+const INCL={chairman:'chairperson',chairmen:'chairpeople',mankind:'humanity',manpower:'workforce',policeman:'police officer',policemen:'police officers',fireman:'firefighter',firemen:'firefighters',mailman:'mail carrier',businessman:'businessperson',businessmen:'businesspeople',salesman:'salesperson',salesmen:'salespeople','man-made':'artificial',manmade:'artificial'};
+const EXPAND=[["don't","do not"],["doesn't","does not"],["didn't","did not"],["can't","cannot"],["won't","will not"],["isn't","is not"],["aren't","are not"],["wasn't","was not"],["weren't","were not"],["it's","it is"],["I'm","I am"],["we're","we are"],["they're","they are"],["you're","you are"],["we'll","we will"],["I'll","I will"],["they'll","they will"],["you'll","you will"],["I've","I have"],["we've","we have"],["they've","they have"],["shouldn't","should not"],["wouldn't","would not"],["couldn't","could not"],["haven't","have not"],["hasn't","has not"],["let's","let us"],["that's","that is"],["there's","there is"],["we'd","we would"],["I'd","I would"]];
+const WORDY=[['in order to','to'],['due to the fact that','because'],['owing to the fact that','because'],['on the grounds that','because'],['at this point in time','now'],['at the present time','now'],['in the near future','soon'],['in the event that','if'],['a large number of','many'],['a majority of','most'],['for the purpose of','for'],['in spite of the fact that','although'],['despite the fact that','although'],['it is important to note that',''],['it should be noted that',''],['it goes without saying that',''],['needless to say',''],['with regard to','about'],['with regards to','about'],['in regards to','about'],['in regard to','about'],['is able to','can'],['are able to','can'],['has the ability to','can'],['have the ability to','can'],['make a decision','decide'],['made a decision','decided'],['come to the conclusion','conclude'],['prior to','before'],['subsequent to','after'],['on a daily basis','daily'],['on a regular basis','regularly'],['in the process of',''],['give consideration to','consider'],['take into consideration','consider'],['in an effortless manner','effortlessly'],['in a timely manner','promptly'],['do a revision of','revise'],['until such time as','until'],['along the lines of','like'],['as a matter of fact','in fact'],['at all times','always'],['by means of','by'],['in close proximity to','near'],['in the amount of','for'],['with the exception of','except'],['the reason why is because','because'],['the reason is because','because'],['in light of the fact that','because'],['at the end of the day','ultimately'],['each and every','every'],['first and foremost','first'],['in addition to this','also'],['for the most part','mostly'],['has a tendency to','tends to'],['is in need of','needs'],['in the majority of cases','usually'],['a great deal of','much'],['in terms of','for']];
+const REDUND=[['ATM machine','ATM'],['PIN number','PIN'],['close proximity','proximity'],['added bonus','bonus'],['advance planning','planning'],['future plans','plans'],['unexpected surprise','surprise'],['join together','join'],['repeat again','repeat'],['revert back','revert'],['return back','return'],['still remains','remains'],['final outcome','outcome'],['collaborate together','collaborate'],['merge together','merge'],['end result','result'],['past history','history'],['free gift','gift'],['basic fundamentals','fundamentals'],['completely eliminate','eliminate'],['absolutely essential','essential'],['very unique','unique'],['true fact','fact'],['actual fact','fact'],['whether or not','whether'],['brief summary','summary'],['new innovation','innovation'],['exact same','same'],['personal opinion','opinion'],['raise up','raise'],['sum total','total'],['combine together','combine'],['circle around','circle']];
+const VERY={good:'excellent',bad:'terrible',big:'huge',small:'tiny',important:'crucial',tired:'exhausted',happy:'delighted',sad:'miserable',hard:'difficult',easy:'effortless',fast:'rapid',old:'ancient',cold:'freezing',hot:'scorching',angry:'furious',scared:'terrified',smart:'brilliant',pretty:'beautiful',clear:'obvious',interesting:'fascinating',busy:'swamped',difficult:'challenging',large:'enormous',quick:'rapid',many:'numerous',sure:'certain',funny:'hilarious',rich:'wealthy',poor:'destitute',quiet:'silent',loud:'deafening',strong:'powerful',weak:'feeble',tasty:'delicious',dirty:'filthy',clean:'spotless',beautiful:'stunning',ugly:'hideous',long:'lengthy',short:'brief',bright:'brilliant',dark:'gloomy',hungry:'starving',nice:'lovely',often:'frequently',excited:'thrilled',worried:'anxious',different:'distinct',careful:'cautious',simple:'basic',special:'exceptional',useful:'invaluable',serious:'grave',great:'superb',much:'greatly'};
+const BLAND={good:['great','solid','strong','excellent'],nice:['pleasant','lovely','kind','thoughtful'],bad:['poor','weak','unpleasant','harmful'],great:['excellent','outstanding','remarkable'],big:['large','major','significant'],interesting:['fascinating','intriguing','compelling'],amazing:['remarkable','impressive','outstanding'],awesome:['excellent','impressive','terrific'],stuff:['things','materials','items'],happy:['glad','pleased','delighted'],important:['key','essential','vital'],'a lot of':['many','plenty of','a great deal of'],'lots of':['many','plenty of']};
+const ALWAYS_BLAND=new Set(['stuff','awesome']);
+const FILLERS=['basically','literally','actually','totally','honestly','essentially'];
+const PARTICIPLE_EXC=/^(interested|tired|excited|bored|worried|married|used|supposed|concerned|involved|pleased|surprised|scared|prepared|based|located|related|need|indeed|red|bed|shed|seed|feed|speed|bleed|breed|ted|led)$/i;
+
+function phraseRe(p,flags='gi'){return new RegExp('\\b'+p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ /g,'\\s+').replace(/'/g,"['’]")+'\\b',flags)}
+const vowelSound=w=>{const l=w.toLowerCase();if(/^(hour|honest|honor|honour|heir|herb)/.test(l))return true;if(/^(uni|use|usa|usu|uti|ure|uro|eu|ewe|one|once|ubiq|ukr|ura|uter|unanim)/.test(l))return false;if(w.length<=5&&w===w.toUpperCase()&&/^[A-Z]+$/.test(w))return /^[AEFHILMNORSX]/.test(w);return /^[aeiou]/.test(l)};
+
+/* removal helper: delete [s,e) plus tidy spacing; capitalise next word if at sentence start */
+function removal(t,s,e){let e2=e;if(t[e2]===',')e2++;while(t[e2]===' ')e2++;let s2=s;if(e2===e&&s2>0&&t[s2-1]===' ')s2--;let r='';const start=s2===0||/(^|[.!?]["”’)]?\s+|\n\s*)$/.test(t.slice(Math.max(0,s2-4),s2));if(start&&/[a-z]/.test(t[e2]||'')){r=t[e2].toUpperCase();e2++}return{s:s2,e:e2,r,label:'Remove'}}
+
+/* ---------- spelling ---------- */
+const sugCache=new Map();
+const ALPHA='abcdefghijklmnopqrstuvwxyz';
+function edits1(w){const out=new Set();for(let i=0;i<=w.length;i++){const a=w.slice(0,i),b=w.slice(i);if(b)out.add(a+b.slice(1));if(b.length>1)out.add(a+b[1]+b[0]+b.slice(2));for(const c of ALPHA){if(b)out.add(a+c+b.slice(1));out.add(a+c+b)}}return out}
+function suggest(w){if(sugCache.has(w))return sugCache.get(w);let c=[...edits1(w)].filter(x=>DICT.has(x));if(!c.length&&w.length<=10&&w.length>3){const seen=new Set();for(const e of edits1(w))for(const x of edits1(e))if(!seen.has(x)&&DICT.has(x)){seen.add(x)}c=[...seen]}c.sort((a,b)=>DICT.get(a)-DICT.get(b));const r=c.slice(0,3);sugCache.set(w,r);return r}
+
+/* ---------- the checker ---------- */
+function analyze(t,g){
+  const out=[];const add=(s,e,c,kind,title,msg,fixes=[],extra={})=>out.push(Object.assign({s,e,c,kind,title,msg,fixes,orig:t.slice(s,e)},extra));
+  const fx=(s,e,r,label)=>({s,e,r,label:label||r});
+  const scan=(re,fn)=>{re.lastIndex=0;let m;while((m=re.exec(t))){fn(m);if(m[0]==='')re.lastIndex++}};
+  const tok=/[A-Za-z]+(?:['’][A-Za-z]+)*/g;const tokens=[];scan(tok,m=>tokens.push({w:m[0],s:m.index,e:m.index+m[0].length}));
+  const sentStart=i=>i===0||/(^|[.!?]["”’)]?\s+|\n\s*)$/.test(t.slice(Math.max(0,i-4),i));
+
+  /* spelling + lowercase i */
+  for(const k of tokens){const w=k.w,l=w.toLowerCase().replace(/’/g,"'");
+    if(w==='i'&&t[k.e]!=='.'&&t[k.s-1]!=='.'){add(k.s,k.e,'cor','cap','Capitalize “I”','The pronoun “I” is always capitalized.',[fx(k.s,k.e,'I')]);continue}
+    if(/^i['’](m|ve|ll|d)$/.test(w)){add(k.s,k.s+1,'cor','cap','Capitalize “I”','The pronoun “I” is always capitalized.',[fx(k.s,k.s+1,'I')]);continue}
+    if(userDict.has(l))continue;
+    if(MISS[l]&&!(g.form==='informal'&&l==='alright')){if(/^[A-Z]/.test(w)&&!sentStart(k.s)&&!MISS[w.toLowerCase()])continue;const r=matchCase(w,MISS[l]);add(k.s,k.e,'cor','spell','Correct your spelling',`“${w}” is not spelled correctly.`,[fx(k.s,k.e,r)]);continue}
+    if(!DICT||w.length<2||/^[A-Z]/.test(w))continue;
+    if(g.form!=='formal'&&SLANG[l])continue;
+    const base=l.replace(/'s$/,'');if(DICT.has(l)||DICT.has(base)||userDict.has(base))continue;
+    if(l.includes("'")&&DICT.has(l.split("'")[0]))continue;
+    const sg=suggest(l);
+    add(k.s,k.e,'cor','spell','Correct your spelling',sg.length?`“${w}” is not in the dictionary. Did you mean one of these?`:`“${w}” is not in the dictionary. If it is spelled correctly, add it to your dictionary.`,sg.map(x=>fx(k.s,k.e,matchCase(w,x))),{word:l});
+  }
+
+  /* grammar patterns */
+  const G=[
+    [/\b(could|would|should|must|might|may) of\b/gi,m=>m[1]+' have','Change the verb form','Use “have,” not “of,” after verbs like could, would and should.'],
+    [/\byour(?=\s+(?:welcome|going|doing|being|not|right|wrong|so|too|always|never|sure|kidding|correct|getting|making|coming|looking|the best|the one|a|an)\b)/gi,m=>matchCase(m[0],"you're"),'Wrong word','“You’re” means “you are.” “Your” shows that something belongs to someone.'],
+    [/\bits(?=\s+(?:a|an|the|not|been|going|very|so|too|time|okay|important|true|hard|easy|possible|clear|just|always|never|really|getting|about)\b)/gi,m=>matchCase(m[0],"it's"),'Wrong word','“It’s” means “it is.” “Its” shows that something belongs to it.'],
+    [/\bit['’]s own\b/gi,m=>matchCase(m[0],'its own'),'Wrong word','Use the possessive “its” here: “its own.”'],
+    [/\btheir(?=\s+(?:is|are|was|were|will be|has been|have been)\b)/gi,m=>matchCase(m[0],'there'),'Wrong word','Use “there” to say something exists. “Their” shows possession.'],
+    [/\b(better|worse|more|less|rather|other|greater|larger|smaller|higher|lower|bigger|faster|slower|older|younger|easier|harder|longer|shorter|stronger|cheaper) then\b/gi,m=>m[1]+' than','Use “than” for comparisons','“Than” compares things; “then” refers to time.'],
+    [/\bloose(?=\s+(?:weight|the game|my|your|his|her|our|their|track|it|them|money|interest|focus|sleep|everything)\b)/gi,m=>matchCase(m[0],'lose'),'Wrong word','“Lose” means to misplace or fail to keep. “Loose” means not tight.'],
+    [/\b(an|the|positive|negative|side|no|any|great|big|lasting|huge|little) affect\b/gi,m=>m[1]+' effect','Wrong word','“Effect” is the noun (a result). “Affect” is usually the verb.'],
+    [/\bsuppose to\b/gi,m=>matchCase(m[0],'supposed to'),'Change the verb form','The phrase is “supposed to.”'],
+    [/\b(I|we|you|they|he|she) use to\b/g,m=>m[1]+' used to','Change the verb form','For past habits, write “used to.”'],
+    [/\b(he|she|it) don['’]t\b/gi,m=>m[1]+" doesn't",'Subject–verb agreement','With he, she or it, use “doesn’t.”'],
+    [/(?<!\b(?:does|did|will|would|can|could|should|might|may|must|let|make|made|help|to)\s)\b(he|she|it) have\b/gi,m=>m[1]+' has','Subject–verb agreement','With he, she or it, use “has.”'],
+    [/\b(we|they|you) was\b/gi,m=>m[1]+' were','Subject–verb agreement','With we, you or they, use “were.”'],
+    [/\bI is\b/g,()=>'I am','Subject–verb agreement','With “I,” use “am.”'],
+    [/\b(he|she|it) are\b/gi,m=>m[1]+' is','Subject–verb agreement','With he, she or it, use “is.”'],
+    [/\bthere(?:\s+is|['’]s) (many|several|a few|lots of|two|three|four|five|some people)\b/gi,m=>matchCase(m[0],'there are ')+m[1],'Subject–verb agreement','Plural subjects need “there are.”'],
+    [/\bbetween you and I\b/gi,m=>matchCase(m[0],'between you and me'),'Wrong pronoun','After “between,” use the object pronoun “me.”'],
+    [/\bcould care less\b/gi,m=>matchCase(m[0],"couldn't care less"),'Fix the idiom','The idiom is “couldn’t care less.”'],
+    [/\bfor all intensive purposes\b/gi,m=>matchCase(m[0],'for all intents and purposes'),'Fix the idiom','The phrase is “for all intents and purposes.”'],
+    [/\bless(?=\s+(?:people|items|things|cars|words|errors|mistakes|calories|students|employees|hours|days|options|problems|questions|emails|meetings|users)\b)/gi,m=>matchCase(m[0],'fewer'),'Use “fewer”','Use “fewer” for things you can count.'],
+    [/\beveryday(?=\s*(?:[.!?,]|$))/gim,m=>matchCase(m[0],'every day'),'Split the word','As an adverb (“I write every day”), use two words.'],
+    [/\bwho['’]s(?=\s+(?:car|house|book|phone|turn|idea|job|fault|name)\b)/gi,m=>matchCase(m[0],'whose'),'Wrong word','“Whose” shows possession; “who’s” means “who is.”'],
+    [/\b(have|has|had) (went|ate|saw|did|wrote|ran|came|began|drank|gave|took|spoke|broke|chose|forgot)\b/gi,m=>m[1]+' '+({went:'gone',ate:'eaten',saw:'seen',did:'done',wrote:'written',ran:'run',came:'come',began:'begun',drank:'drunk',gave:'given',took:'taken',spoke:'spoken',broke:'broken',chose:'chosen',forgot:'forgotten'})[m[2].toLowerCase()],'Change the verb form','After have, has or had, use the past participle.'],
+    [/\bmore (easier|harder|better|faster|bigger|smaller|quicker|simpler)\b/gi,m=>m[1],'Double comparative','“More” is not needed before a comparative.'],
+    [/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december)\b/g,m=>cap(m[1]),'Capitalize the word','Days and months are capitalized in English.'],
+  ];
+  for(const [re,f,title,msg] of G)scan(re,m=>{const r=f(m);if(r!==m[0])add(m.index,m.index+m[0].length,'cor','gram',title,msg,[fx(m.index,m.index+m[0].length,r)])});
+
+  /* articles */
+  scan(/\b(a|an)\s+([A-Za-z][\w'’-]*)/gi,m=>{const art=m[1],w=m[2];if(art==='A'&&/^[A-Z]/.test(w)&&m.index>0&&!sentStart(m.index))return;const v=vowelSound(w);const want=v?'an':'a';if(art.toLowerCase()!==want)add(m.index,m.index+art.length,'cor','art','Fix the article',v?`Use “an” before words that start with a vowel sound, like “${w}.”`:`Use “a” before words that start with a consonant sound, like “${w}.”`,[fx(m.index,m.index+art.length,matchCase(art,want))])});
+  /* repeated words */
+  scan(/\b(\w+)\s+\1\b/gi,m=>{if(/^(had|that)$/i.test(m[1]))return;add(m.index,m.index+m[0].length,'cor','rep','Remove the repeated word',`“${m[1]}” appears twice in a row.`,[fx(m.index,m.index+m[0].length,m[1])])});
+  /* sentence capitals */
+  scan(/(^|[.!?]["”’)]?[ \t]+|\n[ \t]*)([a-z])/g,m=>{const i=m.index+m[0].length-1;const before=t.slice(0,m.index+m[1].length).trimEnd();if(/\b(e\.g|i\.e|etc|vs|mr|mrs|ms|dr|st|no|approx|inc|ltd|jr|sr|a\.m|p\.m)\.$/i.test(before))return;if(/^(https?|www)/.test(t.slice(i,i+5)))return;add(i,i+1,'cor','cap','Capitalize the first word','Sentences start with a capital letter.',[fx(i,i+1,m[2].toUpperCase())])});
+  /* spacing & punctuation */
+  scan(/([a-z]{2}[.!?])([A-Z])/g,m=>{const i=m.index+2;add(i,i+1,'cor','space','Add a space','Add a space after the punctuation mark.',[fx(i,i+1,t[i]+' ','Add space')])});
+  scan(/([A-Za-z])([,;])([A-Za-z])/g,m=>{const i=m.index+1;add(i,i+1,'cor','space','Add a space','Add a space after the comma.',[fx(i,i+1,t[i]+' ','Add space')])});
+  scan(/([A-Za-z0-9)]) +([,.;:!?])(?=\s|$)/g,m=>{const s=m.index+1,e=m.index+m[0].length;add(s,e,'cor','space','Remove the space','There should be no space before punctuation.',[fx(s,e,m[2])])});
+  scan(/(\S)( {2,})(?=\S)/g,m=>{const s=m.index+1,e=s+m[2].length;add(s,e,'cor','space','Remove extra spaces','Use a single space between words.',[fx(s,e,' ','Single space')])});
+  scan(/,{2,}/g,m=>add(m.index,m.index+m[0].length,'cor','punc','Remove the extra comma','Use one comma.',[fx(m.index,m.index+m[0].length,',')]));
+  scan(/(?<!\.)\.\.(?!\.)/g,m=>add(m.index,m.index+2,'cor','punc','Remove the extra period','Use one period, or three for an ellipsis.',[fx(m.index,m.index+2,'.')]));
+  scan(/(^|[.!?][ \t]+|\n[ \t]*)(However|Therefore|Moreover|Furthermore|Additionally|Unfortunately|Fortunately|Meanwhile|Nevertheless|Consequently|Finally|Ultimately|For example|For instance|In addition|In fact|Of course|As a result|In conclusion|On the other hand)(?=\s+[a-z])/g,m=>{const s=m.index+m[1].length,e=s+m[2].length;add(s,e,'cor','punc','Add a comma',`Put a comma after the introductory “${m[2]}.”`,[fx(s,e,m[2]+',')])});
+  { let off=0;for(const line of t.split('\n')){const tr=line.trimEnd();if(tr.split(/\s+/).filter(Boolean).length>=7&&/[A-Za-z0-9]$/.test(tr)&&!/^\s*([-*•]|\d+[.)])\s/.test(tr)){const i=off+tr.length-1;add(i,i+1,'cor','punc','Add end punctuation','This sentence seems to be missing a period.',[fx(i,i+1,t[i]+'.','Add period')])}off+=line.length+1}}
+
+  /* clarity */
+  const maxLen={general:30,knowledgeable:36,expert:44}[g.aud]||30;
+  for(const [p,r] of WORDY)scan(phraseRe(p),m=>{const s=m.index,e=s+m[0].length;const f=r?fx(s,e,matchCase(m[0],r)):removal(t,s,e);add(s,e,'cla','wordy',r?'Wordy phrase':'Remove wordy phrase',r?`“${r}” says the same thing in fewer words.`:'This phrase adds length without adding meaning.',[f])});
+  for(const [p,r] of REDUND)scan(phraseRe(p,'g'),m=>{const s=m.index,e=s+m[0].length;add(s,e,'cla','red','Remove redundancy','Part of this phrase repeats the meaning of the rest.',[fx(s,e,matchCase(m[0],r))])});
+  scan(/\bvery\s+([a-z]+)\b/gi,m=>{const r=VERY[m[1].toLowerCase()];if(!r)return;const s=m.index,e=s+m[0].length;add(s,e,'cla','very','Choose a stronger word',`“${r}” is more precise than “${m[0]}.”`,[fx(s,e,matchCase(m[0],r))])});
+  for(const w of FILLERS)scan(phraseRe(w),m=>{const s=m.index,e=s+m[0].length;add(s,e,'cla','filler','Remove filler word',`“${m[0]}” rarely adds meaning. Cutting it makes the sentence tighter.`,[removal(t,s,e)])});
+  scan(/[^.!?\n]+[.!?]*/g,m=>{const words=m[0].trim().split(/\s+/).filter(Boolean).length;if(words>maxLen){const s=m.index+(m[0].length-m[0].trimStart().length),e=m.index+m[0].trimEnd().length;add(s,e,'cla','long','Long sentence',`This sentence has ${words} words. Splitting it will make it easier to follow.`,[],{rewrite:true})}});
+  scan(/\b(am|is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?(\w+ed|written|done|made|given|taken|seen|known|shown|found|built|sent|held|told|paid|brought|bought|caught|chosen|driven|eaten|forgotten|hidden|kept|led|lost|spoken|spent|stolen|taught|thrown|understood|won|worn)\s+by\b/gi,m=>{if(PARTICIPLE_EXC.test(m[2]))return;add(m.index,m.index+m[0].length,'cla','passive','Passive voice','Active voice (who did what) is usually clearer and more direct.',[],{rewrite:true})});
+
+  /* engagement */
+  const counts={};
+  for(const w in BLAND)scan(phraseRe(w),m=>{const k=w;counts[k]=(counts[k]||0)+1;if(counts[k]<2&&!ALWAYS_BLAND.has(k))return;const s=m.index,e=s+m[0].length;if(/very\s+$/i.test(t.slice(Math.max(0,s-6),s)))return;add(s,e,'eng','bland',counts[k]>1?'Repetitive word':'Choose a more vivid word',counts[k]>1?`You have used “${w}” more than once. Try a fresher word.`:`“${m[0]}” is vague. A more specific word will hold attention.`,BLAND[w].map(r=>fx(s,e,matchCase(m[0],r))))});
+  scan(/!{2,}/g,m=>add(m.index,m.index+m[0].length,'del','excl','Tone down the punctuation','One exclamation mark is enough.',[fx(m.index,m.index+m[0].length,'!')]));
+
+  /* delivery */
+  for(const k of tokens){const l=k.w.toLowerCase();
+    if(SLANG[l]&&(g.form!=='informal'||l==='u'||l==='ur')&&!(l==='u'&&k.w==='U')&&!(l==='ok'&&g.form!=='formal')){const r=matchCase(k.w,SLANG[l]);add(k.s,k.e,'del','slang','Too informal',`“${k.w}” reads as casual. “${SLANG[l]}” fits better here.`,[fx(k.s,k.e,r)])}
+    if(INCL[l])add(k.s,k.e,'del','incl','Inclusive language',`“${INCL[l]}” includes everyone.`,[fx(k.s,k.e,matchCase(k.w,INCL[l]))]);
+  }
+  scan(/\b(hey|hi|hello|you) guys\b/gi,m=>{const s=m.index,e=s+m[0].length,r=/^you/i.test(m[1])?'you all':m[1]+' everyone';add(s,e,'del','incl','Inclusive language','“Everyone” or “all” includes your whole audience.',[fx(s,e,matchCase(m[0],r))])});
+  if(g.form!=='informal'){
+    scan(/\bI (?:think|feel like|guess|suppose)(?: that)?\b/g,m=>{const s=m.index,e=s+m[0].length;add(s,e,'del','hedge','Sound more confident','Hedging can make your point sound unsure. State it directly.',[removal(t,s,e)])});
+    scan(/\bjust(?=\s+(?:wanted|want|checking|following|wondering|thought|need|a quick|reaching)\b)/gi,m=>{const s=m.index,e=s+m[0].length;add(s,e,'del','hedge','Sound more confident','“Just” can undercut your request. Leave it out.',[removal(t,s,e)])});
+    scan(/\bsorry to bother you\b,?/gi,m=>{const s=m.index,e=s+m[0].length;add(s,e,'del','hedge','Skip the apology','You don’t need to apologize for reaching out.',[removal(t,s,e)])});
+  }
+  if(g.form==='formal')for(const [a,b] of EXPAND)scan(phraseRe(a),m=>{const s=m.index,e=s+m[0].length;add(s,e,'del','contr','Avoid contractions','Formal writing usually spells contractions out.',[fx(s,e,matchCase(m[0],b))])});
+
+  /* skip URLs and emails */
+  const skip=[];scan(/\b(?:https?:\/\/|www\.)\S+|\b[\w.+-]+@[\w-]+\.[\w.]+/g,m=>skip.push([m.index,m.index+m[0].length]));
+  return out.filter(i=>!skip.some(([a,b])=>i.s<b&&i.e>a));
+}
+
+function resolve(list){const L=i=>i.kind==='long'?1:0;list.sort((a,b)=>L(a)-L(b)||PRI[a.c]-PRI[b.c]||a.s-b.s||(b.e-b.s)-(a.e-a.s));const kept=[];for(const i of list){if(i.e<=i.s)continue;const ov=kept.some(k=>!k.nomark&&i.s<k.e&&i.e>k.s);if(ov){if(L(i)){i.nomark=true;kept.push(i)}continue}kept.push(i)}kept.sort((a,b)=>a.s-b.s);kept.forEach(i=>i.key=i.kind+'|'+i.s);return kept}
+const dkey=i=>i.kind+'|'+i.orig.toLowerCase();
+
+function check(){const t=ed.value;let list=analyze(t,goals);
+  for(const f of aiFinds){let idx=t.indexOf(f.find);if(idx<0)continue;list.push({s:idx,e:idx+f.find.length,c:f.c,kind:'ai',title:f.title,msg:f.msg,orig:f.find,fixes:f.replace!=null?[{s:idx,e:idx+f.find.length,r:f.replace,label:f.replace||'Remove'}]:[],ai:true})}
+  list=list.filter(i=>!dismissed.has(dkey(i)));issues=resolve(list);render()}
+
+/* ---------- rendering ---------- */
+function renderMarks(){const t=ed.value;let h='',p=0;for(const i of issues){if(i.nomark)continue;h+=esc(t.slice(p,i.s))+`<mark class="c-${i.c}${i.key===openKey?' on':''}" data-k="${esc(i.key)}">${esc(t.slice(i.s,i.e))}</mark>`;p=i.e}h+=esc(t.slice(p));if(t.endsWith('\n')||!t)h+=' ';hl.innerHTML=h}
+function autosize(){ed.style.height='auto';ed.style.height=ed.scrollHeight+'px'}
+function syll(w){w=w.toLowerCase().replace(/[^a-z]/g,'');if(w.length<=3)return 1;w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,'').replace(/^y/,'');return Math.max(1,(w.match(/[aeiouy]{1,2}/g)||[]).length)}
+function render(){renderMarks();autosize();
+  const t=ed.value,words=(t.match(/[A-Za-z0-9'’-]+/g)||[]),wc=words.length,sents=Math.max(1,(t.match(/[^.!?\n]+[.!?]+|[^.!?\n]+$/gm)||[]).filter(x=>x.trim()).length);
+  const fre=wc?Math.round(206.835-1.015*(wc/sents)-84.6*(words.reduce((a,w)=>a+syll(w),0)/wc)):0;
+  const read=fre>=80?'Very easy':fre>=60?'Plain English':fre>=50?'Fairly hard':fre>=30?'Hard':'Very hard';
+  $('#stats').innerHTML=`<span><b>${wc}</b> words</span><span><b>${t.length}</b> characters</span><span><b>${Math.max(1,Math.round(wc/238))}</b> min read</span><span>Readability <b>${wc?Math.max(0,Math.min(100,fre)):'—'}</b> ${wc?read:''}</span>`;
+  const n={cor:0,cla:0,eng:0,del:0};issues.forEach(i=>n[i.c]++);
+  const per=100/Math.max(wc,40);const pen=(n.cor*5+n.cla*2.5+n.eng*1+n.del*2)*per;
+  $('#scoreNum').textContent=wc?Math.max(0,Math.min(100,Math.round(100-pen))):'—';
+  const lab={cor:x=>x?`${x} alert${x>1?'s':''}`:'No errors',cla:x=>x*per<1?'Very clear':x*per<3?'A bit unclear':'Hard to follow',eng:x=>x*per<1?'Very engaging':x*per<2?'A bit bland':'Bland',del:x=>x*per<.7?'Just right':x*per<2?'Slightly off':'Off-tone'};
+  const pw={cor:12,cla:6,eng:4,del:5};
+  $('#meters').innerHTML=Object.keys(CATS).map(c=>`<button class="meter c-${c}" data-f="${c}"><span>${CATS[c]}</span><em>${lab[c](n[c])}</em><span class="bar"><i style="width:${wc?Math.max(6,100-Math.min(94,n[c]*per*pw[c])):0}%"></i></span></button>`).join('');
+  $('#filters').innerHTML=[['all','All',issues.length],...Object.keys(CATS).map(c=>[c,CATS[c],n[c]])].map(([k,l,x])=>`<button class="chip ${k!=='all'?'c-'+k:''}" data-f="${k}" aria-pressed="${filter===k}">${k!=='all'?'<span class="dot"></span>':''}${l} ${x}</button>`).join('');
+  const shown=issues.filter(i=>filter==='all'||i.c===filter);
+  $('#bFixAll').disabled=!shown.some(i=>i.fixes.length===1);
+  $('#cards').innerHTML=shown.length?shown.map(card).join(''):`<div class="empty"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="8" width="44" height="50" rx="4" fill="var(--soft)" stroke="var(--line)" stroke-width="2"/><path d="M20 24h24M20 32h24M20 40h14" stroke="var(--line)" stroke-width="3" stroke-linecap="round"/><circle cx="46" cy="46" r="11" fill="#ffe600" stroke="#111" stroke-width="2"/><path d="M41 46l4 4 7-8" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="round"/></svg>${wc?'Nothing to fix here. Nice writing.':'Start writing and suggestions will appear here.'}</div>`;
+  $('#sampleNote').hidden=ed.value!==SAMPLE;
+}
+function card(i){const open=i.key===openKey;const head=`<button class="head" data-open="${esc(i.key)}"><span class="dot"></span><span class="o">${esc(i.orig.length>40?i.orig.slice(0,38)+'…':i.orig)}</span><span class="t">· ${esc(i.title)}</span></button>`;
+  if(!open)return `<div class="card c-${i.c}">${head}</div>`;
+  const f0=i.fixes[0];const diff=f0?`<div class="diff"><s>${esc(i.orig.length>80?i.orig.slice(0,78)+'…':i.orig)}</s>${f0.r||f0.label!=='Remove'?' → ':''}<b>${esc(({Remove:f0.r?'':'','Add space':'add a space','Add period':'add a period','Single space':'one space'})[f0.label]??f0.r)}</b></div>`:'';
+  return `<div class="card open c-${i.c}">${head}<div class="body"><div class="cat">${CATS[i.c]}${i.ai?' · found by Claude':''}</div>${diff}<p>${esc(i.msg)}</p><div class="fixes">${i.fixes.map((f,n)=>`<button class="fix" data-fix="${n}" data-k="${esc(i.key)}">${esc(f.label==='Remove'?'Remove':f.label==='Add space'||f.label==='Add period'||f.label==='Single space'?'Accept':f.r)}</button>`).join('')}${i.rewrite?`<button class="fix" data-rw="${esc(i.key)}">Rewrite sentence</button>`:''}</div><button class="sm" data-dis="${esc(i.key)}">Dismiss</button>${i.kind==='spell'&&i.word?`<button class="sm" data-dict="${esc(i.key)}">Add to dictionary</button>`:''}</div></div>`}
+
+/* ---------- editing ---------- */
+const hist=[];
+function setText(v){ed.focus({preventScroll:true});ed.select();let ok=false;try{ok=v?document.execCommand('insertText',false,v):(ed.value?document.execCommand('delete'):true)}catch(e){}if(!ok){hist.push(ed.value);ed.value=v}after()}
+function replaceRange(s,e,r){ed.focus({preventScroll:true});ed.setSelectionRange(s,e);let ok=false;try{ok=document.execCommand('insertText',false,r)}catch(e){}if(!ok){hist.push(ed.value);ed.setRangeText(r,s,e,'end')}after()}
+let last=ed.value,timer;
+function after(){shift(last,ed.value);last=ed.value;renderMarks();autosize();clearTimeout(timer);timer=setTimeout(check,220)}
+function shift(o,nv){let p=0;const m=Math.min(o.length,nv.length);while(p<m&&o[p]===nv[p])p++;let so=o.length,sn=nv.length;while(so>p&&sn>p&&o[so-1]===nv[sn-1]){so--;sn--}const d=sn-so;issues=issues.filter(i=>i.e<=p||i.s>=so).map(i=>i.s>=so&&d?Object.assign({},i,{s:i.s+d,e:i.e+d,fixes:i.fixes.map(f=>({...f,s:f.s+d,e:f.e+d}))}):i)}
+ed.addEventListener('input',after);
+const byKey=k=>issues.find(i=>i.key===k);
+function openIssue(k,scroll){openKey=k;render();if(scroll){const c=document.querySelector('.card.open');if(c)c.scrollIntoView({block:'nearest'})}}
+ed.addEventListener('click',()=>{const p=ed.selectionStart;const i=issues.find(x=>!x.nomark&&p>=x.s&&p<=x.e)||issues.find(x=>p>=x.s&&p<=x.e);if(i){switchTab('sug');if(filter!=='all'&&filter!==i.c)filter='all';openIssue(i.key,true)}});
+let sel={s:0,e:0};const trackSel=()=>{sel={s:ed.selectionStart,e:ed.selectionEnd};const n=sel.e-sel.s;$('#parScope').textContent=n?`Rewrites your selection (${n} characters).`:'Rewrites your selected text, or the whole document if nothing is selected.'};
+['select','keyup','mouseup'].forEach(ev=>ed.addEventListener(ev,trackSel));
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.open!==undefined){const k=d.open;openIssue(openKey===k?null:k);const m=hl.querySelector(`mark[data-k="${CSS.escape(k)}"]`);if(m&&openKey){const r=m.getBoundingClientRect();if(r.top<80||r.bottom>innerHeight-20)window.scrollBy({top:r.top-innerHeight/2.5,behavior:'smooth'})}}
+  else if(d.fix!==undefined){const i=byKey(d.k);if(!i)return;const f=i.fixes[+d.fix];openKey=null;if(i.ai)aiFinds=aiFinds.filter(a=>a.find!==i.orig);replaceRange(f.s,f.e,f.r)}
+  else if(d.dis!==undefined){const i=byKey(d.dis);if(!i)return;dismissed.add(dkey(i));openKey=null;check()}
+  else if(d.dict!==undefined){const i=byKey(d.dict);if(!i)return;userDict.add(i.word);openKey=null;renderDict();check();toast(`Added “${i.word}” to your dictionary`)}
+  else if(d.rw!==undefined){const i=byKey(d.rw);if(!i)return;ed.setSelectionRange(i.s,i.e);sel={s:i.s,e:i.e};switchTab('par');document.querySelector('input[name=sty][value=streamlined]').checked=true;trackSel();runPara()}
+  else if(d.f!==undefined){filter=d.f===filter&&d.f!=='all'?'all':d.f;switchTab('sug');render()}
+  else if(d.tab){switchTab(d.tab)}
+  else if(d.undict){userDict.delete(d.undict);renderDict();check()}
+});
+function switchTab(t){document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));$('#pSug').hidden=t!=='sug';$('#pPar').hidden=t!=='par';$('#pGoal').hidden=t!=='goal'}
+$('#bFixAll').onclick=()=>{const t=ed.value;const fx=issues.filter(i=>(filter==='all'||i.c===filter)&&i.fixes.length===1).map(i=>i.fixes[0]).sort((a,b)=>b.s-a.s);let v=t,lastS=Infinity,n=0;for(const f of fx){if(f.e>lastS)continue;v=v.slice(0,f.s)+f.r+v.slice(f.e);lastS=f.s;n++}openKey=null;setText(v);toast(`Applied ${n} fix${n===1?'':'es'}`)};
+$('#bUndo').onclick=()=>{ed.focus();let ok=false;try{ok=document.execCommand('undo')}catch(e){}if(!ok&&hist.length){ed.value=hist.pop()}after()};
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ed.value);toast('Copied to clipboard')}catch(e){ed.select();toast('Press Ctrl+C to copy')}};
+$('#bClear').onclick=function(){if(this.dataset.arm){delete this.dataset.arm;this.textContent='Clear';this.classList.remove('warn');aiFinds=[];setText('')}else{this.dataset.arm=1;this.textContent='Confirm clear';this.classList.add('warn');setTimeout(()=>{delete this.dataset.arm;this.textContent='Clear';this.classList.remove('warn')},3000)}};
+$('#bImport').onclick=()=>$('#file').click();
+function loadMammoth(){return window.mammoth?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+async function importFile(f){if(!f)return;try{let txt;if(/\.docx$/i.test(f.name)){toast('Reading Word file…');await loadMammoth();txt=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.replace(/\n{3,}/g,'\n\n').trim()}else txt=await f.text();aiFinds=[];setText(txt);toast(`Imported ${f.name}`)}catch(e){toast('Could not read that file')}}
+$('#file').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};
+ed.addEventListener('dragover',e=>e.preventDefault());ed.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();importFile(f)}});
+window.addEventListener('resize',()=>{autosize()});
+
+/* ---------- goals & dictionary ---------- */
+['Form','Aud','Dom'].forEach(k=>{const s=$('#g'+k),key=k.toLowerCase();s.value=goals[key];s.onchange=()=>{goals[key]=s.value;check()}});
+function renderDict(){const w=[...userDict].sort();$('#dictList').innerHTML=w.length?w.map(x=>`<button class="chip" data-undict="${esc(x)}" title="Remove from dictionary">${esc(x)} ✕</button>`).join(''):'<span class="status">Words you add will show here.</span>'}
+
+/* ---------- paraphraser ---------- */
+const STYLES=[['professional','Professional'],['streamlined','Streamlined'],['academic','Academic'],['friendly','Friendly','human & warm'],['simple','Simple'],['creative','Creative','Claude'],['custom','Your own voice','Claude']];
+$('#styles').innerHTML=STYLES.map(([v,l,n],i)=>`<label class="sty" data-ai="${n==='Claude'?1:0}"><input type="radio" name="sty" value="${v}" ${i===0?'checked':''}>${l}${n?`<small>${n}</small>`:''}</label>`).join('');
+$('#styles').addEventListener('change',()=>{$('#voice').hidden=styleVal()!=='custom'});
+const styleVal=()=>document.querySelector('input[name=sty]:checked').value;
+
+const mapAll=(t,pairs,look)=>{for(const [a,b] of pairs)t=t.replace(look?new RegExp(phraseRe(a).source+'(?=\\s+\\w)','gi'):phraseRe(a),m=>matchCase(m,b));return t};
+const tidy=t=>t.replace(/[ \t]{2,}/g,' ').replace(/ +([,.;:!?])/g,'$1').replace(/([.!?]\s+|^)[,;]\s*/gm,'$1').replace(/(^|[.!?]["”’)]?\s+|\n\s*)([a-z])/g,(m,a,b)=>a+b.toUpperCase()).replace(/,\s*,/g,',');
+const FORMAL=[...Object.entries(SLANG).filter(([k])=>k!=='ok'),['figure out','determine'],['check out','review'],['find out','learn'],['deal with','address'],['talk about','discuss'],['help out','assist'],['get rid of','eliminate'],['a bit','somewhat'],['lots of','many'],['a lot of','many'],['kids','children'],['ASAP','as soon as possible'],['thanks a lot','thank you'],['trying to','working to'],['another sync','another meeting'],['a sync','a meeting'],['clear things up','resolve the open questions'],['get everyone aligned','align everyone'],['some confusion','some uncertainty'],['a couple of','several']];
+const PLAIN=[['utilize','use'],['utilizes','uses'],['approximately','about'],['commence','begin'],['demonstrate','show'],['demonstrates','shows'],['facilitate','help'],['subsequently','later'],['numerous','many'],['sufficient','enough'],['additional','more'],['assistance','help'],['assist','help'],['endeavor','try'],['obtain','get'],['regarding','about'],['terminate','end'],['ascertain','find out'],['nevertheless','still'],['consequently','so'],['individuals','people'],['possess','have'],['require','need'],['requires','needs'],['purchase','buy'],['residence','home'],['indicate','show'],['initiate','start'],['implement','carry out'],['modify','change'],['objective','goal'],['optimal','best'],['participate','take part'],['therefore','so']];
+function offlineRewrite(t,st){
+  const fixCor=x=>{const is=resolve(analyze(x,{form:'neutral',aud:'general'})).filter(i=>i.c==='cor'&&i.fixes.length===1&&i.kind!=='punc').sort((a,b)=>b.s-a.s);for(const i of is){const f=i.fixes[0];x=x.slice(0,f.s)+f.r+x.slice(f.e)}return x};
+  const cut=x=>{for(const [p,r] of WORDY)x=x.replace(phraseRe(p),m=>matchCase(m,r));for(const [p,r] of REDUND)x=x.replace(phraseRe(p),m=>matchCase(m,r));x=x.replace(/\bvery\s+([a-z]+)\b/gi,(m,w)=>VERY[w.toLowerCase()]?matchCase(m,VERY[w.toLowerCase()]):m);return x.replace(new RegExp('\\b(?:'+FILLERS.join('|')+'|really|quite|simply)\\b,?\\s*','gi'),'')};
+  const unhedge=x=>x.replace(/\bI (?:think|feel like|guess|suppose|believe)(?: that)?\s*/g,'').replace(/\bjust\s+(?=(?:wanted|want|checking|following|wondering|need|a quick)\b)/gi,'');
+  const split=x=>x.replace(/;\s+/g,'. ').replace(/[^.!?\n]+[.!?]*/g,s=>s.split(/\s+/).length>24?s.replace(/,\s+(and|but|which|so)\s+/i,(m,c)=>c.toLowerCase()==='but'?'. But ':c.toLowerCase()==='which'?'. This ':'. '):s);
+  let x=fixCor(t);
+  if(st==='professional'){x=mapAll(x,EXPAND);x=mapAll(x,FORMAL);x=unhedge(cut(x)).replace(/!+/g,'.')}
+  else if(st==='streamlined'){x=unhedge(cut(x))}
+  else if(st==='academic'){x=mapAll(x,EXPAND);x=mapAll(x,FORMAL);x=cut(x).replace(/\bI (?:think|feel like|guess|believe)(?: that)?\s*/g,'It appears that ').replace(/(^|[.!?]\s+)But\b,?/g,'$1However,').replace(/(^|[.!?]\s+)So\b,?/g,'$1Therefore,').replace(/(^|[.!?]\s+)Also\b,?/g,'$1Additionally,').replace(/\babout (?=\d)/gi,'approximately ').replace(/\bshows\b/g,'demonstrates').replace(/\bshowed\b/g,'demonstrated').replace(/\bbig\b/g,'substantial').replace(/\bneed to\b/g,'must').replace(/!+/g,'.')}
+  else if(st==='friendly'){x=mapAll(x,EXPAND.map(([a,b])=>[b,a]),true);x=mapAll(x,PLAIN.slice(0,20));x=x.replace(/^Dear\b/m,'Hi')}
+  else if(st==='simple'){x=mapAll(x,PLAIN);x=split(cut(x))}
+  return tidy(x);
+}
+let pr=null,ctrl=null;
+async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?sel.s:0,e=has?sel.e:ed.value.length;const orig=ed.value.slice(s,e);const out=$('#parOut');
+  if(!orig.trim()){out.textContent='Write or select some text first.';return}
+  pr={s,e,orig,text:''};$('#bParRep').disabled=$('#bParCopy').disabled=true;
+  if(sample){if(ctrl)ctrl.abort();ctrl=new AbortController();const desc={professional:'professional: polished, confident and courteous, suitable for work',streamlined:'streamlined: as concise as possible, cut every unnecessary word',academic:'academic: formal, precise and objective, suitable for a paper',friendly:'friendly and human: warm, natural, conversational, like a person talking',simple:'simple: plain English, short sentences, everyday words, easy for anyone to read',creative:'creative: vivid, fresh word choices and varied rhythm, while keeping the meaning',custom:'this voice described by the writer: '+($('#voice').value.trim()||'clear and natural')}[st];
+    out.textContent='Rewriting…';$('#parMode').textContent='Using Claude';
+    try{const r=await sample(`Rewrite the text below in this style — ${desc}.\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>{out.textContent=text}});pr.text=r.text.trim();out.textContent=pr.text}
+    catch(err){if(err&&err.code==='not_granted'){sample=null;updateAI();return runPara()}if(err&&err.name==='AbortError')return;out.textContent=(err&&err.code==='rate_limited')?'Claude is busy right now. Try again in a moment.':'Claude could not rewrite this. Using offline rules instead.';if(!['creative','custom'].includes(st)){pr.text=offlineRewrite(orig,st);out.textContent=pr.text}}
+  }else{if(['creative','custom'].includes(st)){out.textContent='Creative and custom voices need Claude, which is not available here. Pick another style.';return}pr.text=offlineRewrite(orig,st);out.textContent=pr.text===orig?'No changes for this style — your text already fits it.':pr.text;$('#parMode').textContent='Offline rules'}
+  if(pr.text&&pr.text!==orig){$('#bParRep').disabled=$('#bParCopy').disabled=false}}
+$('#bPara').onclick=runPara;
+$('#bParRep').onclick=()=>{if(!pr||!pr.text)return;let s=pr.s;if(ed.value.slice(s,pr.e)!==pr.orig){s=ed.value.indexOf(pr.orig);if(s<0){toast('The original text has changed');return}}replaceRange(s,s+pr.orig.length,pr.text);$('#bParRep').disabled=true;sel={s:0,e:0};trackSel();toast('Replaced')};
+$('#bParCopy').onclick=async()=>{try{await navigator.clipboard.writeText(pr.text);toast('Copied')}catch(e){toast('Copy was blocked')}};
+
+/* ---------- Claude deep check ---------- */
+function updateAI(){$('#bDeep').hidden=!sample;document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample));$('#parMode').textContent=sample?'Using Claude':'Offline rules'}
+$('#bDeep').onclick=async()=>{const t=ed.value;if(!t.trim()||!sample)return;const st=$('#deepStatus');st.textContent='Claude is reading…';$('#bDeep').disabled=true;
+  const prompt=`You are a meticulous English copy editor. Find grammar, spelling, punctuation, word-choice, clarity, engagement and tone problems in the text below. Goals — formality: ${goals.form}, audience: ${goals.aud}, domain: ${goals.dom}.\nReturn ONLY a JSON array (max 25 items). Each item: {"find": exact substring copied from the text (1–12 words, long enough to be unique), "replace": the corrected substring (empty string to delete), "category": "correctness"|"clarity"|"engagement"|"delivery", "title": 2–5 word label, "explanation": one short sentence}. Return [] if the text is already good.\n\nTEXT:\n${t}`;
+  try{let v;try{v=await sample.json(prompt,{modelTier:'complex'})}catch(e){if(e&&e.code)throw e;const r=await sample(prompt,{modelTier:'complex'});v=JSON.parse(r.text.slice(r.text.indexOf('['),r.text.lastIndexOf(']')+1))}
+    if(v&&!Array.isArray(v))v=v.issues||v.items||[];const cm={correctness:'cor',clarity:'cla',engagement:'eng',delivery:'del'};
+    aiFinds=(v||[]).filter(x=>x&&typeof x.find==='string'&&x.find&&t.includes(x.find)&&x.replace!==x.find).map(x=>({find:x.find,replace:typeof x.replace==='string'?x.replace:null,c:cm[x.category]||'cor',title:String(x.title||'Suggestion').slice(0,60),msg:String(x.explanation||'').slice(0,300)}));
+    st.textContent=aiFinds.length?`Claude added ${aiFinds.length} suggestion${aiFinds.length>1?'s':''}.`:'Claude found nothing more to fix.';check()}
+  catch(e){if(e&&e.code==='not_granted'){sample=null;updateAI();st.textContent=''}else st.textContent=e&&e.code==='rate_limited'?'Claude is busy. Try again shortly.':'Deep check failed. Try again.'}
+  $('#bDeep').disabled=false};
+
+/* ---------- start ---------- */
+const SAMPLE=`Welcome to Wihtum, a free grammar checker. Thats exactly what it does: it tells you what to fix.
+
+Red underlines mark correctness problems. You'll see one if you mispell a word or forget a capital letter, like i sometimes do.If you leave out a space after a period, Wihtum catches that too. It knows about your going, it's own and could of, and there is alot more it can catch. this sentence forgot its capital letter and has has a repeated word.
+
+Blue underlines are about clarity. In order to make your writing easier to read, Wihtum points out wordy phrases. It is important to note that very small words can be very important. Due to the fact that readers are busy, shorter is basically better.
+
+Purple underlines are about delivery. I think this paragraph is kinda informal, and we're gonna fix that!! Green underlines flag bland words, because a good tool with good suggestions should give you nice options.
+
+However this is only a sample. Click any underline or card, then choose Accept or Dismiss`;
+ed.value=SAMPLE;last=ed.value;
+renderDict();updateAI();check();
+fetch('words.txt').then(r=>r.ok?r.text():Promise.reject()).then(txt=>{DICT=new Map();txt.split('\n').forEach((w,i)=>{if(w)DICT.set(w,i)});check()}).catch(()=>{});
+/* ---------- install as an app ---------- */
+let deferred=null;const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#bInstall').hidden=false});
+window.addEventListener('appinstalled',()=>{$('#bInstall').hidden=true;toast('Wihtum is installed')});
+if(ios&&!standalone)$('#bInstall').hidden=false;
+$('#bInstall').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;$('#bInstall').hidden=true}else if(ios){toast('In Safari, tap Share, then “Add to Home Screen”')}};
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(window.claude&&typeof claude.use==='function')claude.use('sample').then(s=>{sample=s;updateAI()}).catch(()=>{});
+}
+</script>
+</body>
+</html>
