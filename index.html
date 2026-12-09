@@ -534,11 +534,11 @@ async function loadLocal(kind){if(LOCAL.loading)return;const st=$('#lmStatus'),b
     const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js');
     let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
     const files={};
-    LOCAL.gen=await T.pipeline('text-generation',MODELS[kind],{device:gpu?'webgpu':'wasm',dtype:gpu?'q4f16':'q8',progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`Downloading… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Starting the AI…'}});
+    LOCAL.gen=await T.pipeline('text-generation',MODELS[kind],{device:gpu?'webgpu':'wasm',dtype:gpu?'q4f16':'q8',progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`${LOCAL.fromDisk?'Loading':'Downloading'}… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Starting the AI…'}});
     LOCAL.T=T;LOCAL.big=kind==='big';$('#lmProg').hidden=true;st.textContent=`${LOCAL.big?'Better-quality':'Standard'} on-device AI is ready (${gpu?'fast GPU':'slower CPU'} mode).`;if(LOCAL.big)$('#lmBtns').hidden=true;else $('#bLocal').hidden=true;updateAI();
   }catch(e){st.textContent=kind==='big'?'Could not start the better-quality AI (it may need more memory than this device has). Try Standard.':'Could not start the AI. Check your connection and try again.';$('#lmProg').hidden=true}
   $('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false}
-$('#bLocal').onclick=()=>loadLocal('small');$('#bLocalBig').onclick=()=>loadLocal('big');
+$('#bLocal').onclick=()=>{LOCAL.fromDisk=false;loadLocal('small')};$('#bLocalBig').onclick=()=>{LOCAL.fromDisk=false;loadLocal('big')};
 
 /* ---------- LanguageTool online check ---------- */
 const lt={on:true,finds:[],last:'',timer:0,busy:false,blocked:false,lastAt:0};
@@ -561,6 +561,15 @@ $('#bParRep').onclick=()=>{if(!pr||!pr.text)return;let s=pr.s;if(ed.value.slice(
 $('#bParCopy').onclick=async()=>{try{await navigator.clipboard.writeText(pr.text);toast('Copied')}catch(e){toast('Copy was blocked')}};
 
 /* ---------- Claude deep check ---------- */
+/* start the on-device AI automatically if its model is already stored in this browser */
+async function autoLocal(){if(sample||BAI.ok||LOCAL.gen||LOCAL.loading||!self.caches)return;
+  try{const names=await caches.keys();let found={};
+    for(const n of names){if(!/transformers/i.test(n))continue;const c=await caches.open(n);for(const r of await c.keys()){const u=r.url;if(!/\.onnx/.test(u))continue;if(u.includes('Qwen2.5-1.5B-Instruct'))found.big=true;if(u.includes('Qwen2.5-0.5B-Instruct'))found.small=true}}
+    let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
+    const kind=found.big&&gpu?'big':found.small?'small':null;
+    if(kind&&!sample&&!BAI.ok){LOCAL.fromDisk=true;$('#lmStatus').textContent='Starting the AI already saved on this device…';loadLocal(kind)}
+  }catch(e){}}
+
 /* ---------- browser built-in AI (Chrome / Edge) ---------- */
 const BAI={ok:false,kind:null,state:'',browser:/Edg\//.test(navigator.userAgent)?'Edge':'Chrome'};
 const LANG={expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
@@ -610,7 +619,7 @@ Purple underlines are about delivery. I think this paragraph is kinda informal, 
 
 However this is only a sample. Click any underline or card, then choose Accept or Dismiss`;
 ed.value=SAMPLE;last=ed.value;
-renderDict();updateAI();check();scheduleLT();detectBAI();
+renderDict();updateAI();check();scheduleLT();detectBAI().then(autoLocal);
 fetch('custom-words.txt',{cache:'no-cache'}).then(r=>r.ok?r.text():'').then(txt=>{for(let w of txt.split('\n')){w=w.trim().toLowerCase();if(w&&!w.startsWith('#'))appDict.add(w)}renderDict();check()}).catch(()=>{});
 fetch('words.txt').then(r=>r.ok?r.text():Promise.reject()).then(txt=>{DICT=new Map();txt.split('\n').forEach((w,i)=>{if(w)DICT.set(w,i)});check()}).catch(()=>{});
 /* ---------- install as an app ---------- */
