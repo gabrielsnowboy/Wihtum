@@ -178,6 +178,7 @@ button{cursor:pointer}
 </style>
   <div class="pane" id="pPar" hidden>
     <p class="lbl" id="parScope">Rewrites your selected text, or the whole document if nothing is selected.</p>
+    <div class="lm" id="baiBox" hidden><p class="lbl" id="baiText"></p><div class="prog" id="baiProg" hidden><i id="baiBar"></i></div></div>
     <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. It needs a one-time download (Wi-Fi recommended); your browser keeps the model so it starts faster next time. Your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><div class="row" id="lmBtns" style="margin:0"><button class="btn" id="bLocal" data-m="small">Standard · 500 MB</button><button class="btn" id="bLocalBig" data-m="big">Better quality · 1.2 GB</button></div><span class="status" id="lmStatus"></span></div>
     <div class="styles" id="styles"></div>
     <textarea class="voice" id="voice" hidden placeholder="Describe your voice, e.g. warm, direct, short sentences, no jargon"></textarea>
@@ -512,9 +513,10 @@ async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?s
     if(sample){if(ctrl)ctrl.abort();ctrl=new AbortController();out.textContent='Rewriting…';
       try{const r=await sample(`${DESC[st]}${st==='custom'?($('#voice').value.trim()||'clear and natural'):''}\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>live(text)});pr.text=cleanAI(r.text,orig)}
       catch(err){if(err&&err.code==='not_granted'){sample=null;updateAI();$('#bPara').disabled=false;return runPara()}if(err&&err.name==='AbortError')return;if(AIONLY.includes(st)){out.textContent=(err&&err.code==='rate_limited')?'Claude is busy right now. Try again in a moment.':'Claude could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st)}
+    }else if(BAI.ok&&!LOCAL.gen){out.textContent='Rewriting…';const r=await browserRewrite(orig,st,live);if(r==null){if(AIONLY.includes(st)){out.textContent='Your browser’s AI could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st);pr.fb=true;if(pr.text!==orig)toast('Your browser’s AI gave a poor answer, so the built-in rules were used. Try Rewrite again.')}else pr.text=r
     }else if(LOCAL.gen){out.textContent='Thinking…';LOCAL.warn=false;pr.text=await localRewrite(orig,st,live);if(LOCAL.warn)toast(LOCAL.big?'The AI gave a poor answer for part of your text, so the built-in rules were used there. Try Rewrite again.':'The AI gave a poor answer for part of your text, so the built-in rules were used there. The Better quality model handles this much better.')}
-    else{if(AIONLY.includes(st)){out.textContent='Creative and Your own voice need AI. Turn on on-device AI above, then try again.';return}pr.text=offlineRewrite(orig,st)}
-    if(!pr.text||pr.text===orig){pr.text='';out.textContent=sample||LOCAL.gen?'No changes needed — your text already fits this style.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
+    else{if(AIONLY.includes(st)){out.textContent='Creative and Your own voice need AI. Turn on on-device AI above (or use Chrome or Edge with built-in AI), then try again.';return}pr.text=offlineRewrite(orig,st)}
+    if(!pr.text||pr.text===orig){pr.text='';out.textContent=sample||LOCAL.gen||(BAI.ok&&!pr.fb)?'No changes needed — your text already fits this style.':BAI.ok?'Your browser’s AI didn’t give a usable answer this time, and the built-in rules found nothing to change. Try Rewrite again.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
     out.innerHTML=diffHTML(orig,pr.text);$('#bParRep').disabled=$('#bParCopy').disabled=false;
   }catch(err){out.textContent='Something went wrong while rewriting. Please try again.'}
   finally{$('#bPara').disabled=false}}
@@ -559,7 +561,35 @@ $('#bParRep').onclick=()=>{if(!pr||!pr.text)return;let s=pr.s;if(ed.value.slice(
 $('#bParCopy').onclick=async()=>{try{await navigator.clipboard.writeText(pr.text);toast('Copied')}catch(e){toast('Copy was blocked')}};
 
 /* ---------- Claude deep check ---------- */
-function updateAI(){$('#bDeep').hidden=!sample;$("#lmBox").hidden=!!sample;document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample&&!LOCAL.gen));$('#parMode').textContent=sample?'Using Claude':LOCAL.gen?'Using on-device AI':'Built-in rules'}
+/* ---------- browser built-in AI (Chrome / Edge) ---------- */
+const BAI={ok:false,kind:null,state:'',browser:/Edg\//.test(navigator.userAgent)?'Edge':'Chrome'};
+const LANG={expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
+const RW={grammar:{tone:'as-is',length:'as-is'},professional:{tone:'more-formal',length:'as-is'},streamlined:{tone:'as-is',length:'shorter'},academic:{tone:'more-formal',length:'as-is'},friendly:{tone:'more-casual',length:'as-is'},simple:{tone:'as-is',length:'as-is'},creative:{tone:'as-is',length:'as-is'},custom:{tone:'as-is',length:'as-is'}};
+const norm=a=>a==='readily'?'available':a==='after-download'?'downloadable':a==='no'?'unavailable':a;
+async function detectBAI(){try{
+    if(self.LanguageModel&&LanguageModel.availability){const a=norm(await LanguageModel.availability(LANG));if(a&&a!=='unavailable'){BAI.ok=true;BAI.kind='prompt';BAI.state=a}}
+    if(!BAI.ok&&self.Rewriter&&Rewriter.availability){const a=norm(await Rewriter.availability({expectedInputLanguages:['en'],outputLanguage:'en'}));if(a&&a!=='unavailable'){BAI.ok=true;BAI.kind='rewriter';BAI.state=a}}
+  }catch(e){}updateAI()}
+function baiMonitor(m){const box=$('#baiProg'),bar=$('#baiBar');m.addEventListener('downloadprogress',e=>{box.hidden=false;const f=e.total?e.loaded/e.total:e.loaded;bar.style.width=Math.round(f*100)+'%';$('#parOut').textContent=`${BAI.browser} is downloading its built-in AI… ${Math.round(f*100)}% (one time only)`;if(f>=1){box.hidden=true;BAI.state='available';updateAI()}})}
+async function browserRewrite(orig,st,onText){const voice=$('#voice').value.trim()||'clear and natural';let out='';
+  try{
+    if(BAI.kind==='prompt'){const shot=SHOTS[st];const init=[{role:'system',content:`${DESC[st]}${st==='custom'?voice:''} The user sends the text to rewrite. Reply with ONLY the rewritten text — no labels, quotes or explanations. Keep every name, product and fact, keep paragraph breaks, and write in English. Audience: ${goals.aud}. Formality: ${goals.form}.`+(st==='streamlined'?' The result must be shorter than the original.':'')}];
+      if(shot)init.push({role:'user',content:shot[0]},{role:'assistant',content:shot[1]});
+      const ses=await LanguageModel.create({...LANG,initialPrompts:init,monitor:baiMonitor});
+      try{if(ses.promptStreaming){for await(const ch of ses.promptStreaming(orig)){out=ch.startsWith(out)?ch:out+ch;onText(cleanAI(out,orig))}}else out=await ses.prompt(orig)}finally{try{ses.destroy()}catch(e){}}}
+    else{const o=RW[st];const ctx={grammar:'Only correct grammar, spelling and punctuation. Change as little as possible.',academic:'Use an academic, objective style.',simple:'Use plain, simple English with short sentences.',creative:'Use vivid, creative wording.',custom:'Write in this voice: '+voice}[st]||'';
+      const rw=await Rewriter.create({tone:o.tone,length:o.length,format:'plain-text',sharedContext:'Rewrite English text. Keep the meaning and every fact.',expectedInputLanguages:['en'],outputLanguage:'en',monitor:baiMonitor});
+      try{out=await rw.rewrite(orig,ctx?{context:ctx}:undefined)}finally{try{rw.destroy()}catch(e){}}}
+  }catch(e){if(e&&e.name==='NotAllowedError'){$('#parOut').textContent='Tap Rewrite again to let your browser set up its AI.'}return null}
+  $('#baiProg').hidden=true;BAI.state='available';updateAI();
+  const res=unrepeat(cleanAI(out,orig),orig);
+  const chk=orig.includes('\n')?res.length>orig.length*(st==='streamlined'?1.15:2)+60||!res.trim():badRewrite(res,orig,st);
+  return chk?null:res}
+
+function updateAI(){const bai=BAI.ok&&!sample;$('#bDeep').hidden=!sample;$('#lmBox').hidden=!!sample||bai;$('#baiBox').hidden=!bai;
+  if(bai)$('#baiText').innerHTML=`<b>${BAI.browser}’s built-in AI</b> rewrites your text privately on this device, with nothing for you to install.`+(BAI.state==='available'?'':` The first time you tap Rewrite, ${BAI.browser} downloads its AI model once; after that it’s instant.`);
+  document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample&&!LOCAL.gen&&!BAI.ok));
+  $('#parMode').textContent=sample?'Using Claude':LOCAL.gen?'Using on-device AI':BAI.ok?`Using ${BAI.browser}’s AI`:'Built-in rules'}
 $('#bDeep').onclick=async()=>{const t=ed.value;if(!t.trim()||!sample)return;const st=$('#deepStatus');st.textContent='Claude is reading…';$('#bDeep').disabled=true;
   const prompt=`You are a meticulous English copy editor. Find grammar, spelling, punctuation, word-choice, clarity, engagement and tone problems in the text below. Goals — formality: ${goals.form}, audience: ${goals.aud}, domain: ${goals.dom}.\nReturn ONLY a JSON array (max 25 items). Each item: {"find": exact substring copied from the text (1–12 words, long enough to be unique), "replace": the corrected substring (empty string to delete), "category": "correctness"|"clarity"|"engagement"|"delivery", "title": 2–5 word label, "explanation": one short sentence}. Return [] if the text is already good.\n\nTEXT:\n${t}`;
   try{let v;try{v=await sample.json(prompt,{modelTier:'complex'})}catch(e){if(e&&e.code)throw e;const r=await sample(prompt,{modelTier:'complex'});v=JSON.parse(r.text.slice(r.text.indexOf('['),r.text.lastIndexOf(']')+1))}
@@ -580,7 +610,7 @@ Purple underlines are about delivery. I think this paragraph is kinda informal, 
 
 However this is only a sample. Click any underline or card, then choose Accept or Dismiss`;
 ed.value=SAMPLE;last=ed.value;
-renderDict();updateAI();check();scheduleLT();
+renderDict();updateAI();check();scheduleLT();detectBAI();
 fetch('custom-words.txt',{cache:'no-cache'}).then(r=>r.ok?r.text():'').then(txt=>{for(let w of txt.split('\n')){w=w.trim().toLowerCase();if(w&&!w.startsWith('#'))appDict.add(w)}renderDict();check()}).catch(()=>{});
 fetch('words.txt').then(r=>r.ok?r.text():Promise.reject()).then(txt=>{DICT=new Map();txt.split('\n').forEach((w,i)=>{if(w)DICT.set(w,i)});check()}).catch(()=>{});
 /* ---------- install as an app ---------- */
