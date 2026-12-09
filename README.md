@@ -3,7 +3,7 @@
 <h1 align="center">Wihtum</h1>
 <p align="center"><b>Free grammar checker</b></p>
 
-<p align="center"><a href="https://gabrielsnowboy.github.io/wihtum/"><b>Open Wihtum →</b></a></p>
+<p align="center"><a href="https://gabrielsnowboy.github.io/Wihtum/"><b>Open Wihtum →</b></a></p>
 
 Wihtum checks your English writing as you type and shows you how to fix it. It runs in your web browser, on a computer or a phone, with no account and nothing to pay.
 
