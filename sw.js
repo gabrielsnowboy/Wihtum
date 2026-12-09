@@ -1,6 +1,6 @@
 // Wihtum service worker: caches the app so it opens offline.
 // Bump VERSION whenever you upload changed files so phones pick up the update.
-const VERSION = 'wihtum-v12';
+const VERSION = 'wihtum-v14';
 const FILES = ['./', './index.html', './words.txt', './custom-words.txt', './logo.png', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
