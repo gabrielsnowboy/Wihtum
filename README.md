@@ -23,6 +23,7 @@ Wihtum checks your English writing as you type and shows you how to fix it. It r
 Wihtum doesn't save anything. When you close the page, your text is gone. There's no account or sign-in.
 
 - The **online grammar check** sends your text to the free [LanguageTool](https://languagetool.org) service to find extra mistakes. You can turn it off under **Goals**, so everything stays on your device.
+- **Paraphrasing and Deep check** use Wihtum AI, which runs on Cloudflare's AI service. Your text is sent there to be rewritten or checked, and isn't stored. When it isn't available, the options below are used instead.
 - In **Chrome or Edge with built-in AI**, the paraphraser uses the browser's own AI, which runs on your device. There's nothing to install.
 - In other browsers, the optional **on-device AI** for paraphrasing downloads a model once, then runs entirely on your device. Either way, your text is never sent anywhere for paraphrasing.
 

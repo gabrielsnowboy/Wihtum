@@ -182,8 +182,9 @@ button{cursor:pointer}
 </style>
   <div class="pane" id="pPar" hidden>
     <p class="lbl" id="parScope">Rewrites your selected text, or the whole document if nothing is selected.</p>
+    <div class="lm" id="cloudBox" hidden><p class="lbl"><b>Wihtum AI</b> rewrites your text online with Cloudflare’s AI: fast and good on every device. Your text is sent to be rewritten and isn’t stored.</p></div>
     <div class="lm" id="baiBox" hidden><p class="lbl" id="baiText"></p><div class="prog" id="baiProg" hidden><i id="baiBar"></i></div></div>
-    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. One-time download (Wi-Fi recommended); your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><div class="row" id="lmBtns" style="margin:0"><button class="btn" id="bLocal" data-m="small">Standard · 500 MB</button><button class="btn" id="bLocalBig" data-m="big">Better quality · 1.2 GB</button></div><button class="btn" id="bSafe" hidden>Switch to safe mode</button><span class="status" id="lmStatus"></span></div>
+    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. One-time download (Wi-Fi recommended); your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><div class="row" id="lmBtns" style="margin:0"><button class="btn" id="bLocal" data-m="small">Standard · 500 MB</button><button class="btn" id="bLocalBig" data-m="big">Better quality · 1.2 GB</button></div><button class="btn" id="bSafe" hidden>Switch to safe mode</button><p class="lbl" id="lmWhy" hidden></p><span class="status" id="lmStatus"></span></div>
     <div class="styles" id="styles"></div>
     <textarea class="voice" id="voice" hidden placeholder="Describe your voice, e.g. warm, direct, short sentences, no jargon"></textarea>
     <div class="row" style="margin:0"><button class="btn dark" id="bPara">Rewrite</button><span class="status" id="parMode"></span></div>
@@ -239,6 +240,7 @@ button{cursor:pointer}
 </style>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="config.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -543,11 +545,15 @@ async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?s
     if(sample){if(ctrl)ctrl.abort();ctrl=new AbortController();out.textContent='Rewriting…';
       try{const r=await sample(`${DESC[st]}${st==='custom'?($('#voice').value.trim()||'clear and natural'):''}\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>live(text)});pr.text=cleanAI(r.text,orig)}
       catch(err){if(err&&err.code==='not_granted'){sample=null;updateAI();$('#bPara').disabled=false;return runPara()}if(err&&err.name==='AbortError')return;if(AIONLY.includes(st)){out.textContent=(err&&err.code==='rate_limited')?'Claude is busy right now. Try again in a moment.':'Claude could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st)}
+    }else if(CLOUD.ok&&navigator.onLine!==false){out.textContent='Rewriting…';CLOUD.why=new Set();
+      try{const r=await cloudRewrite(orig,st,live);if(r!=null)pr.text=polish(r);else{if(AIONLY.includes(st)){out.textContent=`Wihtum AI’s answers didn’t pass Wihtum’s quality checks (the AI ${[...CLOUD.why].join(', ')}). Tap Rewrite to try again.`;return}pr.text=offlineRewrite(orig,st);pr.fb=true;pr.cloudFail=true}}
+      catch(err){const lim=err&&err.code==='daily_limit';if(AIONLY.includes(st)){out.textContent=lim?'Today’s free AI allowance is used up. It resets every day at midnight UTC (7 pm Eastern in winter, 8 pm in summer).':'Couldn’t reach Wihtum AI. Check your connection and try again.';return}pr.text=offlineRewrite(orig,st);pr.fb=true;pr.cloudErr=lim?'limit':'net'}
     }else if(BAI.ok&&!LOCAL.gen){out.textContent='Rewriting…';const r=await browserRewrite(orig,st,live);if(r==null){if(AIONLY.includes(st)){out.textContent='Your browser’s AI could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st);pr.fb=true;if(pr.text!==orig)toast('Your browser’s AI gave a poor answer, so the built-in rules were used. Try Rewrite again.')}else pr.text=polish(r)
     }else if(LOCAL.gen){out.textContent='Thinking…';LOCAL.warn=false;LOCAL.why=new Set();pr.text=polish(await localRewrite(orig,st,live));if(LOCAL.warn&&pr.text!==orig)toast(LOCAL.big?'The AI gave a poor answer for part of your text, so the built-in rules were used there. Try Rewrite again.':'The AI gave a poor answer for part of your text, so the built-in rules were used there. The Better quality model handles this much better.')}
     else{if(AIONLY.includes(st)){out.textContent='Creative and Your own voice need AI. Turn on on-device AI above (or use Chrome or Edge with built-in AI), then try again.';return}pr.text=offlineRewrite(orig,st)}
-    if(!pr.text||pr.text===orig){pr.text='';if(LOCAL.gen&&LOCAL.why&&(LOCAL.why.has('garbled symbols')||LOCAL.why.has('repeated itself'))&&LOCAL.mode<(LOCAL.big?1:2)){const b=$('#bSafe');b.hidden=false;b.textContent=`Switch to ${MODES[LOCAL.mode+1].label} mode (more reliable, about ${SIZE[LOCAL.kind][LOCAL.mode+1]})`;LOCAL.safeHint=true}else LOCAL.safeHint=false;
+    if(!pr.text||pr.text===orig){pr.text='';if(pr.cloudErr){out.textContent=pr.cloudErr==='limit'?'Today’s free AI allowance is used up (it resets at midnight UTC), and the built-in rules found nothing to change.':'Couldn’t reach Wihtum AI, and the built-in rules found nothing to change. Check your connection and try again.';return}if(pr.cloudFail){out.textContent=`Wihtum AI’s answers didn’t pass Wihtum’s quality checks this time (the AI ${[...CLOUD.why].join(', ')}), and the built-in rules found nothing to change. Tap Rewrite to try again.`;return}if(CLOUD.ok&&!sample){out.textContent=st==='grammar'?'No grammar mistakes found.':'Wihtum AI kept your text as it is. Tap Rewrite to try again, or pick another style.';return}if(LOCAL.loading&&!LOCAL.gen){out.textContent='The on-device AI is still loading (see the progress bar above), so only the built-in rules were used, and they found nothing to change. Tap Rewrite again once it says the AI is ready.';return}if(LOCAL.gen&&LOCAL.why&&(LOCAL.why.has('garbled symbols')||LOCAL.why.has('repeated itself'))&&LOCAL.mode<(LOCAL.big?1:2)){const b=$('#bSafe');b.hidden=false;b.textContent=`Switch to ${MODES[LOCAL.mode+1].label} mode (more reliable, about ${SIZE[LOCAL.kind][LOCAL.mode+1]})`;LOCAL.safeHint=true}else LOCAL.safeHint=false;
     const why=LOCAL.why&&LOCAL.why.size?` (The AI ${[...LOCAL.why].join(', ')}.)`:'';out.textContent=st==='grammar'&&!LOCAL.warn?'No grammar mistakes found.':LOCAL.gen&&LOCAL.warn?`The AI’s answers didn’t pass Wihtum’s quality checks this time, and the built-in rules found nothing to change.${why}${LOCAL.safeHint?' This usually means your device’s graphics chip is miscalculating; tap the “Switch to …” button above the styles.':' Tap Rewrite to try again, or pick another style.'}`:LOCAL.gen&&!sample&&!BAI.ok?`The AI gave your text back without changes.${why&&!why.includes('unchanged')?why:''} Tap Rewrite to try again, or pick another style.`:sample||LOCAL.gen||(BAI.ok&&!pr.fb)?'No changes needed — your text already fits this style.':BAI.ok?'Your browser’s AI didn’t give a usable answer this time, and the built-in rules found nothing to change. Try Rewrite again.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
+    if(pr.cloudErr)toast(pr.cloudErr==='limit'?'Today’s free AI allowance is used up, so the built-in rules were used.':'Couldn’t reach Wihtum AI, so the built-in rules were used.');else if(pr.cloudFail)toast('Wihtum AI gave a poor answer, so the built-in rules were used. Try Rewrite again.');
     out.innerHTML=diffHTML(orig,pr.text);$('#bParRep').disabled=$('#bParCopy').disabled=false;
   }catch(err){out.textContent='Something went wrong while rewriting. Please try again.'}
   finally{$('#bPara').disabled=false}}
@@ -562,22 +568,22 @@ async function selfTest(gen){try{const r=await gen([{role:'user',content:'Repeat
 async function loadLocal(kind,startMode=0){if(LOCAL.loading)return;const st=$('#lmStatus'),bar=$('#lmBar');
   let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
   if(kind==='big'&&!gpu){st.textContent='Better quality needs a browser with WebGPU (recent Chrome, Edge or Safari). Use Standard on this device.';return}
-  LOCAL.loading=true;$('#bLocal').disabled=$('#bLocalBig').disabled=true;$('#bSafe').hidden=true;
+  LOCAL.loading=true;$('#bLocal').disabled=$('#bLocalBig').disabled=true;$('#bSafe').hidden=true;updateAI();
   if(LOCAL.gen){try{await LOCAL.gen.dispose()}catch(e){}LOCAL.gen=null;updateAI()}
   let T;try{st.textContent='Loading the AI library…';T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js')}catch(e){st.textContent='Could not load the AI library. Check your connection and try again.';$('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false;return}
   let m=gpu?startMode:2;const last=kind==='big'?1:2;let ok=false;
   for(;m<=last;m++){const mode=MODES[m];$('#lmProg').hidden=false;bar.style.width='0';const files={};
-    if(m>startMode)st.textContent=`The AI made errors in ${MODES[m-1].label} mode on this device, so Wihtum is switching to ${mode.label} mode (one-time download of about ${SIZE[kind][m]})…`;
+    if(m>startMode){const w=$('#lmWhy');w.hidden=false;w.textContent=`The ${MODES[m-1].label} version failed Wihtum’s quick test on this device (its graphics chip miscalculates in that mode), so Wihtum is getting the more reliable ${mode.label} version instead. This is a one-time download of about ${SIZE[kind][m]}.`}
     try{const gen=await T.pipeline('text-generation',MODELS[kind],{device:mode.device,dtype:mode.dtype,progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`${LOCAL.fromDisk?'Loading':'Downloading'} (${mode.label} mode)… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Testing the AI…'}});
       st.textContent='Testing the AI…';
       if(await selfTest(gen)){LOCAL.gen=gen;LOCAL.mode=m;ok=true;break}
       try{await gen.dispose()}catch(e){}
     }catch(e){if(m===last)break}
     LOCAL.fromDisk=false}
-  $('#lmProg').hidden=true;
+  $('#lmProg').hidden=true;$('#lmWhy').hidden=true;
   if(ok){LOCAL.T=T;LOCAL.big=kind==='big';LOCAL.kind=kind;st.textContent=`${LOCAL.big?'Better-quality':'Standard'} on-device AI is ready (${MODES[LOCAL.mode].label} mode).`;if(LOCAL.big)$('#lmBtns').hidden=true;else $('#bLocal').hidden=true;updateAI()}
   else st.textContent=kind==='big'?'The better-quality AI didn’t work correctly on this device. Try Standard.':'The AI didn’t work correctly on this device. Check your connection and try again.';
-  $('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false}
+  $('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false;updateAI()}
 $('#bSafe').onclick=()=>{LOCAL.fromDisk=false;loadLocal(LOCAL.kind||'small',Math.min((LOCAL.mode||0)+1,2))};
 $('#bLocal').onclick=()=>{LOCAL.fromDisk=false;loadLocal('small')};$('#bLocalBig').onclick=()=>{LOCAL.fromDisk=false;loadLocal('big')};
 
@@ -603,13 +609,28 @@ $('#bParCopy').onclick=async()=>{try{await navigator.clipboard.writeText(pr.text
 
 /* ---------- Claude deep check ---------- */
 /* start the on-device AI automatically if its model is already stored in this browser */
-async function autoLocal(){if(sample||BAI.ok||LOCAL.gen||LOCAL.loading||!self.caches)return;
+async function autoLocal(){if(sample||CLOUD.ok||BAI.ok||LOCAL.gen||LOCAL.loading||!self.caches)return;
   try{const names=await caches.keys();let found={};
     for(const n of names){if(!/transformers/i.test(n))continue;const c=await caches.open(n);for(const r of await c.keys()){const u=r.url;if(!/\.onnx/.test(u))continue;const k=u.includes('Qwen2.5-1.5B-Instruct')?'big':u.includes('Qwen2.5-0.5B-Instruct')?'small':null;if(!k)continue;const md=/model_q4\.onnx/.test(u)?1:/model_quantized/.test(u)?2:0;found[k]=Math.max(found[k]??-1,md)}}
     let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
     const kind=found.big!=null&&gpu?'big':found.small!=null?'small':null;
     if(kind&&!sample&&!BAI.ok){LOCAL.fromDisk=true;LOCAL.startMode=found[kind];$('#lmStatus').textContent='Starting the AI already saved on this device…';loadLocal(kind,found[kind])}
   }catch(e){}}
+
+/* ---------- Wihtum AI (your Cloudflare Worker, set in config.js) ---------- */
+const CLOUD={url:String(window.WIHTUM_AI_URL||'').trim().replace(/\/+$/,''),ok:false,why:new Set()};
+async function cloudChat(messages,opts={}){const r=await fetch(CLOUD.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages,...opts})});let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok||j.error){const e=new Error(j.error||'http_'+r.status);e.code=j.error||'http';throw e}return String(j.text||'')}
+async function detectCloud(){if(!CLOUD.url||!/^https:\/\//.test(CLOUD.url)||sample)return;try{const r=await fetch(CLOUD.url);const j=await r.json();CLOUD.ok=!!j.ok}catch(e){CLOUD.ok=false}updateAI()}
+async function cloudRewrite(orig,st,onText){const voice=$('#voice').value.trim()||'clear and natural';
+  const sys=`${DESC[st]}${st==='custom'?voice:''} Reply with ONLY the rewritten text — no labels, quotes, notes or explanations. Keep every name, number and fact, keep the paragraph breaks, and write in English. Audience: ${goals.aud}. Formality: ${goals.form}. Domain: ${goals.dom}.`+(st==='grammar'?' Do not reword anything that is already correct.':' Use different wording from the original.')+(st==='streamlined'?' The result must be shorter than the original.':'');
+  const cue=CUE[st],shot=SHOTS[st];const m=[{role:'system',content:sys}];if(shot)m.push({role:'user',content:`${cue}:\n${shot[0]}`},{role:'assistant',content:shot[1]});m.push({role:'user',content:`${cue}:\n${orig}`});
+  const cueRe=new RegExp('^\\s*'+cue.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*:?\\s*','i');
+  for(let a=0;a<2;a++){onText(a?'Rewriting (second try)…':'Rewriting…');
+    const raw=await cloudChat(m,{temperature:a?0.7:0.25,max_tokens:Math.min(1500,Math.round(orig.length/2.5)+150)});
+    const c=unrepeat(cleanAI(raw.replace(cueRe,''),orig),orig);const why=badRewrite(c,orig,st);
+    if(why){CLOUD.why.add(why);continue}if(st==='grammar'||normT(c)!==normT(orig))return c;CLOUD.why.add('gave your text back unchanged')}
+  return null}
 
 /* ---------- browser built-in AI (Chrome / Edge) ---------- */
 const BAI={ok:false,kind:null,state:'',browser:/Edg\//.test(navigator.userAgent)?'Edge':'Chrome'};
@@ -636,17 +657,18 @@ async function browserRewrite(orig,st,onText){const voice=$('#voice').value.trim
   const chk=orig.includes('\n')?res.length>orig.length*(st==='streamlined'?1.15:2)+60||!res.trim():badRewrite(res,orig,st);
   return chk?null:res}
 
-function updateAI(){const bai=BAI.ok&&!sample;$('#bDeep').hidden=!sample;$('#lmBox').hidden=!!sample||bai;$('#baiBox').hidden=!bai;
+function updateAI(){const cloud=CLOUD.ok&&!sample;const bai=BAI.ok&&!sample&&!cloud;$('#bDeep').hidden=!sample&&!cloud;$('#bDeep').textContent=sample?'Deep check with Claude':'Deep check with AI';$('#cloudBox').hidden=!cloud;$('#lmBox').hidden=!!sample||bai||cloud;$('#baiBox').hidden=!bai;
   if(bai)$('#baiText').innerHTML=`<b>${BAI.browser}’s built-in AI</b> rewrites your text privately on this device, with nothing for you to install.`+(BAI.state==='available'?'':` The first time you tap Rewrite, ${BAI.browser} downloads its AI model once; after that it’s instant.`);
-  document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample&&!LOCAL.gen&&!BAI.ok));
-  $('#parMode').textContent=sample?'Using Claude':LOCAL.gen?'Using on-device AI':BAI.ok?`Using ${BAI.browser}’s AI`:'Built-in rules'}
-$('#bDeep').onclick=async()=>{const t=ed.value;if(!t.trim()||!sample)return;const st=$('#deepStatus');st.textContent='Claude is reading…';$('#bDeep').disabled=true;
+  document.querySelectorAll('.sty[data-ai="1"]').forEach(l=>l.classList.toggle('off',!sample&&!CLOUD.ok&&!LOCAL.gen&&!BAI.ok));
+  $('#parMode').textContent=sample?'Using Claude':CLOUD.ok?'Using Wihtum AI (online)':LOCAL.gen?'Using on-device AI':LOCAL.loading?'AI still loading — built-in rules for now':BAI.ok?`Using ${BAI.browser}’s AI`:'Built-in rules'}
+$('#bDeep').onclick=async()=>{const t=ed.value;if(!t.trim()||(!sample&&!CLOUD.ok))return;const who=sample?'Claude':'Wihtum AI';const st=$('#deepStatus');st.textContent=`${who} is reading…`;$('#bDeep').disabled=true;
   const prompt=`You are a meticulous English copy editor. Find grammar, spelling, punctuation, word-choice, clarity, engagement and tone problems in the text below. Goals — formality: ${goals.form}, audience: ${goals.aud}, domain: ${goals.dom}.\nReturn ONLY a JSON array (max 25 items). Each item: {"find": exact substring copied from the text (1–12 words, long enough to be unique), "replace": the corrected substring (empty string to delete), "category": "correctness"|"clarity"|"engagement"|"delivery", "title": 2–5 word label, "explanation": one short sentence}. Return [] if the text is already good.\n\nTEXT:\n${t}`;
-  try{let v;try{v=await sample.json(prompt,{modelTier:'complex'})}catch(e){if(e&&e.code)throw e;const r=await sample(prompt,{modelTier:'complex'});v=JSON.parse(r.text.slice(r.text.indexOf('['),r.text.lastIndexOf(']')+1))}
+  try{let v;if(sample){try{v=await sample.json(prompt,{modelTier:'complex'})}catch(e){if(e&&e.code)throw e;const r=await sample(prompt,{modelTier:'complex'});v=JSON.parse(r.text.slice(r.text.indexOf('['),r.text.lastIndexOf(']')+1))}}
+    else{const raw=await cloudChat([{role:'system',content:'You are a meticulous English copy editor. Reply with ONLY a JSON array, nothing else.'},{role:'user',content:prompt}],{temperature:0.1,max_tokens:1500});const a=raw.indexOf('['),b=raw.lastIndexOf(']');v=a>=0&&b>a?JSON.parse(raw.slice(a,b+1)):[]}
     if(v&&!Array.isArray(v))v=v.issues||v.items||[];const cm={correctness:'cor',clarity:'cla',engagement:'eng',delivery:'del'};
     aiFinds=(v||[]).filter(x=>x&&typeof x.find==='string'&&x.find&&t.includes(x.find)&&x.replace!==x.find).map(x=>({find:x.find,replace:typeof x.replace==='string'?x.replace:null,c:cm[x.category]||'cor',title:String(x.title||'Suggestion').slice(0,60),msg:String(x.explanation||'').slice(0,300)}));
-    st.textContent=aiFinds.length?`Claude added ${aiFinds.length} suggestion${aiFinds.length>1?'s':''}.`:'Claude found nothing more to fix.';check()}
-  catch(e){if(e&&e.code==='not_granted'){sample=null;updateAI();st.textContent=''}else st.textContent=e&&e.code==='rate_limited'?'Claude is busy. Try again shortly.':'Deep check failed. Try again.'}
+    st.textContent=aiFinds.length?`${who} added ${aiFinds.length} suggestion${aiFinds.length>1?'s':''}.`:`${who} found nothing more to fix.`;check()}
+  catch(e){if(e&&e.code==='not_granted'){sample=null;updateAI();st.textContent=''}else st.textContent=e&&e.code==='rate_limited'?'Claude is busy. Try again shortly.':e&&e.code==='daily_limit'?'Today’s free AI allowance is used up. It resets at midnight UTC.':'Deep check failed. Try again.'}
   $('#bDeep').disabled=false};
 
 /* ---------- start ---------- */
@@ -660,7 +682,7 @@ Purple underlines are about delivery. I think this paragraph is kinda informal, 
 
 However this is only a sample. Click any underline or card, then choose Accept or Dismiss`;
 ed.value=SAMPLE;last=ed.value;
-renderDict();updateAI();check();scheduleLT();detectBAI().then(autoLocal);
+renderDict();updateAI();check();scheduleLT();detectCloud().then(detectBAI).then(autoLocal);
 fetch('custom-words.txt',{cache:'no-cache'}).then(r=>r.ok?r.text():'').then(txt=>{for(let w of txt.split('\n')){w=w.trim().toLowerCase();if(w&&!w.startsWith('#'))appDict.add(w)}renderDict();check()}).catch(()=>{});
 fetch('words.txt').then(r=>r.ok?r.text():Promise.reject()).then(txt=>{DICT=new Map();txt.split('\n').forEach((w,i)=>{if(w)DICT.set(w,i)});check()}).catch(()=>{});
 /* ---------- install as an app ---------- */
