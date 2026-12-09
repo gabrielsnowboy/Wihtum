@@ -33,7 +33,7 @@ The app opens full-screen from its own icon. After the first visit it also works
 
 ## Updating the app
 
-After you upload changed files, open `sw.js` and raise the version number in `wihtum-v3` (to v4, v5, and so on). Commit that change too, so installed copies fetch the new version. You don't need to do this when you only edit `custom-words.txt`.
+After you upload changed files, open `sw.js` and raise the version number in `wihtum-v6` (to v7, v8, and so on). Commit that change too, so installed copies fetch the new version. You don't need to do this when you only edit `custom-words.txt`.
 
 ## Adding your own words
 
@@ -47,7 +47,7 @@ To make words a permanent part of the app:
 ## Smarter checking and rewriting (free)
 
 - **Online grammar check (LanguageTool):** on by default. A few seconds after you stop typing, Wihtum sends your text to the free LanguageTool service to catch grammar mistakes the built-in rules miss. These suggestions are marked “LanguageTool”. You can turn this off under **Goals** if you want everything to stay on your device. The free service allows about 20 checks a minute and 20,000 characters per check.
-- **On-device AI for paraphrasing:** in the **Paraphrase** tab, tap **Turn on on-device AI**. This downloads a small AI model (Qwen2.5-0.5B-Instruct, about 500 MB) once, and your browser keeps it so it starts faster next time. It runs entirely on your phone or computer, so your text never leaves the device. It's fastest in browsers with WebGPU (recent Chrome, Edge and Safari); other browsers use a slower CPU mode. It also unlocks the Creative and Your-own-voice styles.
+- **On-device AI for paraphrasing:** in the **Paraphrase** tab, pick a model. **Standard** (Qwen2.5-0.5B-Instruct, about 500 MB) works on most devices but is small and sometimes gives weak rewrites. **Better quality** (Qwen2.5-1.5B-Instruct, about 1.2 GB) writes much better rewrites but needs a browser with WebGPU (recent Chrome, Edge or Safari) and a device with enough memory. Each downloads once, and your browser keeps it so it starts faster next time. Both run entirely on your device, so your text never leaves it, and both unlock the Creative and Your-own-voice styles. Wihtum checks every AI answer; if it's garbled or too long, it uses the built-in rules for that part instead.
 - Without the AI turned on, the paraphraser uses built-in rules, which only swap words and phrases.
 
 ## Note about the Claude features

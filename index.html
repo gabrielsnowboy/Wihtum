@@ -178,7 +178,7 @@ button{cursor:pointer}
 </style>
   <div class="pane" id="pPar" hidden>
     <p class="lbl" id="parScope">Rewrites your selected text, or the whole document if nothing is selected.</p>
-    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. It needs a one-time download of about 500 MB (Wi-Fi recommended); your browser keeps the model so it starts faster next time. Your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><button class="btn" id="bLocal">Turn on on-device AI</button> <span class="status" id="lmStatus"></span></div>
+    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. It needs a one-time download (Wi-Fi recommended); your browser keeps the model so it starts faster next time. Your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><div class="row" id="lmBtns" style="margin:0"><button class="btn" id="bLocal" data-m="small">Standard · 500 MB</button><button class="btn" id="bLocalBig" data-m="big">Better quality · 1.2 GB</button></div><span class="status" id="lmStatus"></span></div>
     <div class="styles" id="styles"></div>
     <textarea class="voice" id="voice" hidden placeholder="Describe your voice, e.g. warm, direct, short sentences, no jargon"></textarea>
     <button class="btn dark" id="bPara">Rewrite</button>
@@ -473,14 +473,36 @@ let pr=null,ctrl=null;
 const DESC={grammar:'Correct only the grammar, spelling and punctuation mistakes. Change as little as possible and keep the wording.',professional:'Rewrite the text in a professional tone: polished, clear, confident and courteous, suitable for work.',streamlined:'Rewrite the text to be as concise as possible. Cut every unnecessary word.',academic:'Rewrite the text in an academic style: formal, precise and objective.',friendly:'Rewrite the text to sound friendly and human: warm, natural and conversational.',simple:'Rewrite the text in plain, simple English with short sentences and everyday words.',creative:'Rewrite the text creatively, with vivid, fresh word choices and varied rhythm, keeping the meaning.',custom:'Rewrite the text in this voice: '};
 const AIONLY=['creative','custom'];
 function diffHTML(a,b){const A=a.split(/(\s+)/),B=b.split(/(\s+)/);if(A.length*B.length>4e6)return esc(b);const n=A.length,m=B.length,L=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);let i=0,j=0,h='',ins='';const flush=()=>{if(ins){h+=/\S/.test(ins)?`<ins>${esc(ins)}</ins>`:esc(ins);ins=''}};while(j<m){if(i<n&&A[i]===B[j]){flush();h+=esc(B[j]);i++;j++}else if(i<n&&L[i+1][j]>=L[i][j+1])i++;else{ins+=B[j];j++}}flush();return h}
-const cleanAI=x=>x.trim().replace(/^(here(?:'s| is)[^:\n]*:\s*)/i,'').replace(/^["“]([\s\S]*)["”]$/,'$1').trim();
-async function localRewrite(orig,st,onText){const T=LOCAL.T,gen=LOCAL.gen;const desc=DESC[st]+(st==='custom'?($('#voice').value.trim()||'clear and natural'):'');
-  const parts=orig.split(/(\n+)/);let done='';
-  for(const part of parts){if(!part.trim()){done+=part;onText(done);continue}let acc='';
-    const streamer=new T.TextStreamer(gen.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:x=>{acc+=x;onText(done+acc)}});
-    const n=gen.tokenizer.encode(part).length;
-    const res=await gen([{role:'system',content:'You are an expert English editor. Follow the instruction exactly. Keep the meaning and every fact, add nothing new, and reply with only the rewritten text.'},{role:'user',content:`${desc}\n\nText:\n${part}`}],{max_new_tokens:Math.min(1200,Math.round(n*1.8)+40),do_sample:false,repetition_penalty:1.05,streamer});
-    const g=res[0].generated_text;done+=cleanAI(Array.isArray(g)?g.at(-1).content:acc);onText(done)}
+const LABEL=/^\s*(?:here(?:'s| is)[^:\n]{0,80}:|(?:the\s+)?(?:original\s+|input\s+|rewritten\s+|revised\s+|paraphrased\s+|corrected\s+|new\s+|final\s+)?(?:text|version|rewrite|output|answer|result|sentence|paragraph|response)\s*:|(?:professional|streamlined|academic|friendly|simple|creative|formal|casual)(?:\s+(?:version|rewrite|tone))?\s*:)\s*/i;
+function cleanAI(x,orig=''){x=String(x).trim().replace(/^```[a-z]*\n?|\n?```$/gi,'').trim();
+  const keep=LABEL.test(orig);if(!keep)for(let i=0;i<3&&LABEL.test(x);i++)x=x.replace(LABEL,'').trim();
+  x=x.replace(/\n{2,}(?:note|explanation|changes(?: made)?)\s*[:\-][\s\S]*$/i,'').replace(/\n*\((?:note|i\s)[^)]*\)\s*$/i,'').trim();
+  if(!/^["“'`]/.test(orig.trim()))x=x.replace(/^["“'`]+([\s\S]*?)["”'`]+$/,'$1').trim();
+  return x}
+const looped=(o,p)=>{if(!o.trim())return true;const rep=/\b(\w+)(?:\W+\1\b){2,}/i.exec(o);if(rep&&!new RegExp('\\b'+rep[1]+'(?:\\W+'+rep[1]+'\\b){2,}','i').test(p))return true;return o.length>p.length*2.5+60};
+const unrepeat=(o,p)=>o.replace(/\b(\w+)((?:\s+\1\b)+)/gi,(m,w)=>new RegExp('\\b'+w+'\\s+'+w+'\\b','i').test(p)?m:w);
+const normT=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const SHOTS={grammar:['me and him goes to the store yesterday and buyed some apple.','He and I went to the store yesterday and bought some apples.'],professional:['hey can u send me the report asap, need it for the meeting tmrw','Could you please send me the report as soon as possible? I need it for tomorrow’s meeting.'],streamlined:['I just wanted to reach out to let you know that the meeting has been moved to Friday afternoon instead.','The meeting has moved to Friday afternoon.'],academic:['Lots of people think social media is bad for kids because they use it too much.','Many people believe that excessive social media use has a negative effect on children.'],friendly:['Please be advised that your request has been received and will be processed in due course.','Thanks for reaching out! We got your request and we’ll get to it soon.'],simple:['We will endeavor to facilitate the implementation of the revised policy forthwith.','We will try to help put the new policy in place right away.'],creative:['The sun went down and it got dark and cold.','The sun slipped behind the hills, and a cold darkness settled over everything.']};
+const ECHO=/\b(cut every|as concise as possible|unnecessary words?|rewritten text|revised text|rewrite the text|keep the meaning|reply with only|every fact|add nothing new|different wording|sentence structure)\b|^\s*(sentence|text|cut|output|original)\s*:/im;
+function badRewrite(o,p,st){if(!o||looped(o,p))return true;if(ECHO.test(o)&&!ECHO.test(p))return true;
+  const lim=st==='streamlined'?p.length*1.1+12:st==='grammar'?p.length*1.3+20:p.length*1.9+40;if(o.length>lim)return true;
+  const keys=[];p.replace(/\b(?:[A-Z][a-zA-Z]+|\d[\w.:-]*)\b/g,(w,i)=>{if(!(/^[A-Z][a-z]+$/.test(w)&&/(^|[.!?:]\s*|\n\s*)$/.test(p.slice(0,i))))keys.push(w);return w});const lo=o.toLowerCase();
+  if(keys.length&&keys.filter(k=>lo.includes(k.toLowerCase())).length/keys.length<0.6)return true;return false}
+async function localRewrite(orig,st,onText){const T=LOCAL.T,gen=LOCAL.gen;const voice=$('#voice').value.trim()||'clear and natural';const desc=DESC[st]+(st==='custom'?voice:'');
+  const sys=`${desc} The user sends the text to rewrite. Reply with ONLY the rewritten text — no labels, no quotes, no explanations, no instructions. Keep every name, product and fact.`+(st==='grammar'?'':' Use different wording from the original.')+(st==='streamlined'?' The result must be shorter than the original.':'');
+  const shot=SHOTS[st];
+  const msgs=part=>{const m=[{role:'system',content:sys}];if(shot)m.push({role:'user',content:shot[0]},{role:'assistant',content:shot[1]});m.push({role:'user',content:part});return m};
+  const parts=orig.split(/(\n+)/);const todo=parts.filter(x=>x.trim()&&x.trim().split(/\s+/).length>=3).length;let done='',k=0,failed=false;
+  for(const part of parts){if(!part.trim()||part.trim().split(/\s+/).length<3){done+=part;continue}k++;
+    const n=gen.tokenizer.encode(part).length;const cap=st==='streamlined'?n+8:st==='grammar'?Math.round(n*1.3)+10:Math.round(n*1.7)+20;let best='';
+    for(let attempt=0;attempt<2;attempt++){onText(`Rewriting${todo>1?` part ${k} of ${todo}`:''}${attempt?' (second try)':''}…`);
+      const res=await gen(msgs(part),{max_new_tokens:Math.min(1200,cap),no_repeat_ngram_size:3,...(attempt?{do_sample:true,temperature:0.6,top_p:0.9,repetition_penalty:1.2}:{do_sample:false,repetition_penalty:1.15})});
+      const g=res[0].generated_text;let cand=unrepeat(cleanAI(Array.isArray(g)?g.at(-1).content:String(g),part),part);
+      if(!part.includes('\n'))cand=cand.split('\n').map(x=>x.trim()).filter(Boolean)[0]||'';
+      if(badRewrite(cand,part,st))continue;best=cand;if(st==='grammar'||normT(best)!==normT(part))break}
+    if(!best){failed=true;best=AIONLY.includes(st)?part:offlineRewrite(part,st)}
+    done+=best}
+  if(failed)LOCAL.warn=true;
   return done}
 async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?sel.s:0,e=has?sel.e:ed.value.length;const orig=ed.value.slice(s,e);const out=$('#parOut');
   if(!orig.trim()){out.textContent='Write or select some text first.';return}
@@ -488,9 +510,9 @@ async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?s
   const live=t=>{out.textContent=t};
   try{
     if(sample){if(ctrl)ctrl.abort();ctrl=new AbortController();out.textContent='Rewriting…';
-      try{const r=await sample(`${DESC[st]}${st==='custom'?($('#voice').value.trim()||'clear and natural'):''}\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>live(text)});pr.text=cleanAI(r.text)}
+      try{const r=await sample(`${DESC[st]}${st==='custom'?($('#voice').value.trim()||'clear and natural'):''}\nAudience: ${goals.aud}. Domain: ${goals.dom}. Formality: ${goals.form}.\nRules: keep the original meaning and every fact; do not add new information; fix any grammar or spelling errors; keep paragraph breaks; write in English. Reply with only the rewritten text — no preamble, no quotes, no notes.\n\nTEXT:\n${orig}`,{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>live(text)});pr.text=cleanAI(r.text,orig)}
       catch(err){if(err&&err.code==='not_granted'){sample=null;updateAI();$('#bPara').disabled=false;return runPara()}if(err&&err.name==='AbortError')return;if(AIONLY.includes(st)){out.textContent=(err&&err.code==='rate_limited')?'Claude is busy right now. Try again in a moment.':'Claude could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st)}
-    }else if(LOCAL.gen){out.textContent='Thinking…';pr.text=await localRewrite(orig,st,live)}
+    }else if(LOCAL.gen){out.textContent='Thinking…';LOCAL.warn=false;pr.text=await localRewrite(orig,st,live);if(LOCAL.warn)toast(LOCAL.big?'The AI gave a poor answer for part of your text, so the built-in rules were used there. Try Rewrite again.':'The AI gave a poor answer for part of your text, so the built-in rules were used there. The Better quality model handles this much better.')}
     else{if(AIONLY.includes(st)){out.textContent='Creative and Your own voice need AI. Turn on on-device AI above, then try again.';return}pr.text=offlineRewrite(orig,st)}
     if(!pr.text||pr.text===orig){pr.text='';out.textContent=sample||LOCAL.gen?'No changes needed — your text already fits this style.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
     out.innerHTML=diffHTML(orig,pr.text);$('#bParRep').disabled=$('#bParCopy').disabled=false;
@@ -499,17 +521,22 @@ async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?s
 $('#bPara').onclick=runPara;
 
 /* ---------- on-device AI (Transformers.js) ---------- */
-const LOCAL={id:'onnx-community/Qwen2.5-0.5B-Instruct',gen:null,T:null,loading:false};
-async function loadLocal(){if(LOCAL.gen||LOCAL.loading)return;LOCAL.loading=true;const st=$('#lmStatus'),bar=$('#lmBar');$('#bLocal').disabled=true;$('#lmProg').hidden=false;
+const LOCAL={gen:null,T:null,loading:false,big:false};
+const MODELS={small:'onnx-community/Qwen2.5-0.5B-Instruct',big:'onnx-community/Qwen2.5-1.5B-Instruct'};
+async function loadLocal(kind){if(LOCAL.loading)return;const st=$('#lmStatus'),bar=$('#lmBar');
+  let gpu0=false;try{gpu0=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
+  if(kind==='big'&&!gpu0){st.textContent='Better quality needs a browser with WebGPU (recent Chrome, Edge or Safari). Use Standard on this device.';return}
+  LOCAL.loading=true;$('#bLocal').disabled=$('#bLocalBig').disabled=true;$('#lmProg').hidden=false;bar.style.width='0';
+  if(LOCAL.gen){try{await LOCAL.gen.dispose()}catch(e){}LOCAL.gen=null;updateAI()}
   try{st.textContent='Loading the AI library…';
     const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js');
     let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
     const files={};
-    LOCAL.gen=await T.pipeline('text-generation',LOCAL.id,{device:gpu?'webgpu':'wasm',dtype:gpu?'q4f16':'q8',progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`Downloading… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Starting the AI…'}});
-    LOCAL.T=T;$('#lmProg').hidden=true;$('#bLocal').hidden=true;st.textContent=`On-device AI is ready (${gpu?'fast GPU':'slower CPU'} mode).`;updateAI();
-  }catch(e){st.textContent='Could not start the AI. Check your connection and try again.';$('#bLocal').disabled=false;$('#lmProg').hidden=true}
-  LOCAL.loading=false}
-$('#bLocal').onclick=loadLocal;
+    LOCAL.gen=await T.pipeline('text-generation',MODELS[kind],{device:gpu?'webgpu':'wasm',dtype:gpu?'q4f16':'q8',progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`Downloading… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Starting the AI…'}});
+    LOCAL.T=T;LOCAL.big=kind==='big';$('#lmProg').hidden=true;st.textContent=`${LOCAL.big?'Better-quality':'Standard'} on-device AI is ready (${gpu?'fast GPU':'slower CPU'} mode).`;if(LOCAL.big)$('#lmBtns').hidden=true;else $('#bLocal').hidden=true;updateAI();
+  }catch(e){st.textContent=kind==='big'?'Could not start the better-quality AI (it may need more memory than this device has). Try Standard.':'Could not start the AI. Check your connection and try again.';$('#lmProg').hidden=true}
+  $('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false}
+$('#bLocal').onclick=()=>loadLocal('small');$('#bLocalBig').onclick=()=>loadLocal('big');
 
 /* ---------- LanguageTool online check ---------- */
 const lt={on:true,finds:[],last:'',timer:0,busy:false,blocked:false,lastAt:0};
