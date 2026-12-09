@@ -183,11 +183,10 @@ button{cursor:pointer}
   <div class="pane" id="pPar" hidden>
     <p class="lbl" id="parScope">Rewrites your selected text, or the whole document if nothing is selected.</p>
     <div class="lm" id="baiBox" hidden><p class="lbl" id="baiText"></p><div class="prog" id="baiProg" hidden><i id="baiBar"></i></div></div>
-    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. It needs a one-time download (Wi-Fi recommended); your browser keeps the model so it starts faster next time. Your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><div class="row" id="lmBtns" style="margin:0"><button class="btn" id="bLocal" data-m="small">Standard · 500 MB</button><button class="btn" id="bLocalBig" data-m="big">Better quality · 1.2 GB</button></div><span class="status" id="lmStatus"></span></div>
+    <div class="lm" id="lmBox" hidden><p class="lbl"><b>On-device AI</b> rewrites whole sentences privately on this device. One-time download (Wi-Fi recommended); your text never leaves your device.</p><div class="prog" id="lmProg" hidden><i id="lmBar"></i></div><div class="row" id="lmBtns" style="margin:0"><button class="btn" id="bLocal" data-m="small">Standard · 500 MB</button><button class="btn" id="bLocalBig" data-m="big">Better quality · 1.2 GB</button></div><button class="btn" id="bSafe" hidden>Switch to safe mode</button><span class="status" id="lmStatus"></span></div>
     <div class="styles" id="styles"></div>
     <textarea class="voice" id="voice" hidden placeholder="Describe your voice, e.g. warm, direct, short sentences, no jargon"></textarea>
-    <button class="btn dark" id="bPara">Rewrite</button>
-    <span class="status" id="parMode"></span>
+    <div class="row" style="margin:0"><button class="btn dark" id="bPara">Rewrite</button><span class="status" id="parMode"></span></div>
     <div class="out" id="parOut" aria-live="polite"></div>
     <div class="row"><button class="btn" id="bParRep" disabled>Replace in document</button><button class="btn" id="bParCopy" disabled>Copy</button></div>
   </div>
@@ -215,10 +214,28 @@ button{cursor:pointer}
 </main>
 
 <style>
+.wrap{max-width:1680px;grid-template-columns:minmax(0,1fr) 440px;gap:16px;padding:16px max(2vw,12px);align-items:stretch}
+.paper{display:flex;flex-direction:column;min-height:calc(100vh - 104px)}
+#ed{min-height:calc(100vh - 230px)}
+.foot{margin-top:auto}
+.panel{top:86px;height:calc(100vh - 104px);max-height:none}
+.score{padding:14px 16px;gap:14px;align-items:center}
+.dial{width:76px;height:76px}.dial b{font-size:32px}
+.meters{gap:5px}
+.meter{grid-template-columns:minmax(0,1fr) auto;font-size:12.5px;gap:2px 10px;padding:0}.meter .bar{height:3px}
+.tab{min-height:42px}
+.pane{padding:12px 14px 16px}
+.styles{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.sty{min-height:40px;padding:0 10px;gap:8px;font-size:14px}
+.sty small{display:none}.sty[data-ai="1"] small{display:inline}
+.lm{padding:10px 12px;margin:6px 0 8px}.lm .lbl{font-size:12.5px;margin:0}
+#pPar{display:flex;flex-direction:column}.out{flex:1 0 110px;min-height:110px;overflow:auto}#pPar>.row:last-child{margin-bottom:0}
+#parScope{margin-bottom:2px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,30px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;transition:.25s;pointer-events:none;z-index:9}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.panel{position:static;max-height:none}.pane{max-height:none}}
-@media(max-width:600px){#hl,#ed{padding:16px 16px 30px;font-size:17px}.note,.foot{padding-inline:16px}.top{gap:8px}.btn{padding:0 10px}.wrap{padding:12px 8px;gap:12px}.dial{width:78px;height:78px}.dial b{font-size:34px}}
+@media(max-width:900px){.out{flex:none}.wrap{grid-template-columns:minmax(0,1fr)}.panel{position:static;max-height:none;height:auto}.pane{max-height:none}.paper{min-height:0}#ed{min-height:50vh}}
+@media(max-width:360px){.styles{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.dial{width:70px!important;height:70px!important}#hl,#ed{padding:16px 16px 30px;font-size:17px}.note,.foot{padding-inline:16px}.top{gap:8px}.btn{padding:0 10px}.wrap{padding:12px 8px;gap:12px}.dial{width:78px;height:78px}.dial b{font-size:34px}}
 </style>
 <div class="toast" id="toast" role="status"></div>
 
@@ -406,7 +423,7 @@ const hist=[];
 function setText(v){ed.focus({preventScroll:true});ed.select();let ok=false;try{ok=v?document.execCommand('insertText',false,v):(ed.value?document.execCommand('delete'):true)}catch(e){}if(!ok){hist.push(ed.value);ed.value=v}after()}
 function replaceRange(s,e,r){ed.focus({preventScroll:true});ed.setSelectionRange(s,e);let ok=false;try{ok=document.execCommand('insertText',false,r)}catch(e){}if(!ok){hist.push(ed.value);ed.setRangeText(r,s,e,'end')}after()}
 let last=ed.value,timer;
-function after(){scheduleLT();shift(last,ed.value);last=ed.value;renderMarks();autosize();clearTimeout(timer);timer=setTimeout(check,220)}
+function after(){scheduleLT();if(typeof trackSel==='function')trackSel();shift(last,ed.value);last=ed.value;renderMarks();autosize();clearTimeout(timer);timer=setTimeout(check,220)}
 function shift(o,nv){let p=0;const m=Math.min(o.length,nv.length);while(p<m&&o[p]===nv[p])p++;let so=o.length,sn=nv.length;while(so>p&&sn>p&&o[so-1]===nv[sn-1]){so--;sn--}const d=sn-so;issues=issues.filter(i=>i.e<=p||i.s>=so).map(i=>i.s>=so&&d?Object.assign({},i,{s:i.s+d,e:i.e+d,fixes:i.fixes.map(f=>({...f,s:f.s+d,e:f.e+d}))}):i);lt.finds=lt.finds.filter(f=>f.e<=p||f.s>=so).map(f=>f.s>=so&&d?{...f,s:f.s+d,e:f.e+d}:f)}
 ed.addEventListener('input',after);
 const byKey=k=>issues.find(i=>i.key===k);
@@ -453,7 +470,7 @@ $('#bCopyWords').onclick=async()=>{const txt=[...userDict].sort().join('\n');try
 
 /* ---------- paraphraser ---------- */
 const STYLES=[['grammar','Fix grammar only','minimal changes'],['professional','Professional'],['streamlined','Streamlined'],['academic','Academic'],['friendly','Friendly','human & warm'],['simple','Simple'],['creative','Creative','AI'],['custom','Your own voice','AI']];
-$('#styles').innerHTML=STYLES.map(([v,l,n],i)=>`<label class="sty" data-ai="${n==='AI'?1:0}"><input type="radio" name="sty" value="${v}" ${i===0?'checked':''}>${l}${n?`<small>${n}</small>`:''}</label>`).join('');
+$('#styles').innerHTML=STYLES.map(([v,l,n],i)=>`<label class="sty" data-ai="${n==='AI'?1:0}"${n&&n!=='AI'?` title="${n}"`:''}><input type="radio" name="sty" value="${v}" ${i===0?'checked':''}>${l}${n?`<small>${n}</small>`:''}</label>`).join('');
 $('#styles').addEventListener('change',()=>{$('#voice').hidden=styleVal()!=='custom'});
 const styleVal=()=>document.querySelector('input[name=sty]:checked').value;
 
@@ -529,7 +546,8 @@ async function runPara(){const st=styleVal();const has=sel.e>sel.s;const s=has?s
     }else if(BAI.ok&&!LOCAL.gen){out.textContent='Rewriting…';const r=await browserRewrite(orig,st,live);if(r==null){if(AIONLY.includes(st)){out.textContent='Your browser’s AI could not rewrite this. Try again.';return}pr.text=offlineRewrite(orig,st);pr.fb=true;if(pr.text!==orig)toast('Your browser’s AI gave a poor answer, so the built-in rules were used. Try Rewrite again.')}else pr.text=polish(r)
     }else if(LOCAL.gen){out.textContent='Thinking…';LOCAL.warn=false;LOCAL.why=new Set();pr.text=polish(await localRewrite(orig,st,live));if(LOCAL.warn&&pr.text!==orig)toast(LOCAL.big?'The AI gave a poor answer for part of your text, so the built-in rules were used there. Try Rewrite again.':'The AI gave a poor answer for part of your text, so the built-in rules were used there. The Better quality model handles this much better.')}
     else{if(AIONLY.includes(st)){out.textContent='Creative and Your own voice need AI. Turn on on-device AI above (or use Chrome or Edge with built-in AI), then try again.';return}pr.text=offlineRewrite(orig,st)}
-    if(!pr.text||pr.text===orig){pr.text='';const why=LOCAL.why&&LOCAL.why.size?` (The AI ${[...LOCAL.why].join(', ')}.)`:'';out.textContent=st==='grammar'&&!LOCAL.warn?'No grammar mistakes found.':LOCAL.gen&&LOCAL.warn?`The AI’s answers didn’t pass Wihtum’s quality checks this time, and the built-in rules found nothing to change.${why} Tap Rewrite to try again, or pick another style.`:LOCAL.gen&&!sample&&!BAI.ok?`The AI gave your text back without changes.${why&&!why.includes('unchanged')?why:''} Tap Rewrite to try again, or pick another style.`:sample||LOCAL.gen||(BAI.ok&&!pr.fb)?'No changes needed — your text already fits this style.':BAI.ok?'Your browser’s AI didn’t give a usable answer this time, and the built-in rules found nothing to change. Try Rewrite again.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
+    if(!pr.text||pr.text===orig){pr.text='';if(LOCAL.gen&&LOCAL.why&&(LOCAL.why.has('garbled symbols')||LOCAL.why.has('repeated itself'))&&LOCAL.mode<(LOCAL.big?1:2)){const b=$('#bSafe');b.hidden=false;b.textContent=`Switch to ${MODES[LOCAL.mode+1].label} mode (more reliable, about ${SIZE[LOCAL.kind][LOCAL.mode+1]})`;LOCAL.safeHint=true}else LOCAL.safeHint=false;
+    const why=LOCAL.why&&LOCAL.why.size?` (The AI ${[...LOCAL.why].join(', ')}.)`:'';out.textContent=st==='grammar'&&!LOCAL.warn?'No grammar mistakes found.':LOCAL.gen&&LOCAL.warn?`The AI’s answers didn’t pass Wihtum’s quality checks this time, and the built-in rules found nothing to change.${why}${LOCAL.safeHint?' This usually means your device’s graphics chip is miscalculating; tap the “Switch to …” button above the styles.':' Tap Rewrite to try again, or pick another style.'}`:LOCAL.gen&&!sample&&!BAI.ok?`The AI gave your text back without changes.${why&&!why.includes('unchanged')?why:''} Tap Rewrite to try again, or pick another style.`:sample||LOCAL.gen||(BAI.ok&&!pr.fb)?'No changes needed — your text already fits this style.':BAI.ok?'Your browser’s AI didn’t give a usable answer this time, and the built-in rules found nothing to change. Try Rewrite again.':'The built-in rules found nothing to change in this style. For full sentence rewrites, turn on on-device AI above.';return}
     out.innerHTML=diffHTML(orig,pr.text);$('#bParRep').disabled=$('#bParCopy').disabled=false;
   }catch(err){out.textContent='Something went wrong while rewriting. Please try again.'}
   finally{$('#bPara').disabled=false}}
@@ -538,19 +556,29 @@ $('#bPara').onclick=runPara;
 /* ---------- on-device AI (Transformers.js) ---------- */
 const LOCAL={gen:null,T:null,loading:false,big:false};
 const MODELS={small:'onnx-community/Qwen2.5-0.5B-Instruct',big:'onnx-community/Qwen2.5-1.5B-Instruct'};
-async function loadLocal(kind){if(LOCAL.loading)return;const st=$('#lmStatus'),bar=$('#lmBar');
-  let gpu0=false;try{gpu0=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
-  if(kind==='big'&&!gpu0){st.textContent='Better quality needs a browser with WebGPU (recent Chrome, Edge or Safari). Use Standard on this device.';return}
-  LOCAL.loading=true;$('#bLocal').disabled=$('#bLocalBig').disabled=true;$('#lmProg').hidden=false;bar.style.width='0';
+const MODES=[{device:'webgpu',dtype:'q4f16',label:'fast GPU'},{device:'webgpu',dtype:'q4',label:'safe GPU'},{device:'wasm',dtype:'q8',label:'CPU'}];
+const SIZE={small:['500 MB','790 MB','510 MB'],big:['1.2 GB','1.8 GB','1.6 GB']};
+async function selfTest(gen){try{const r=await gen([{role:'user',content:'Repeat this sentence exactly: The quick brown fox jumps over the lazy dog.'}],{max_new_tokens:24,do_sample:false});const g=r[0].generated_text;const t=String(Array.isArray(g)?g.at(-1).content:g);return /quick\s+brown\s+fox/i.test(t)&&!/[^\w\s]{3,}/.test(t.replace(/\.\.\./g,''))&&!/\b(\w+)(\W+\1\b){2,}/i.test(t)}catch(e){return false}}
+async function loadLocal(kind,startMode=0){if(LOCAL.loading)return;const st=$('#lmStatus'),bar=$('#lmBar');
+  let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
+  if(kind==='big'&&!gpu){st.textContent='Better quality needs a browser with WebGPU (recent Chrome, Edge or Safari). Use Standard on this device.';return}
+  LOCAL.loading=true;$('#bLocal').disabled=$('#bLocalBig').disabled=true;$('#bSafe').hidden=true;
   if(LOCAL.gen){try{await LOCAL.gen.dispose()}catch(e){}LOCAL.gen=null;updateAI()}
-  try{st.textContent='Loading the AI library…';
-    const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js');
-    let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
-    const files={};
-    LOCAL.gen=await T.pipeline('text-generation',MODELS[kind],{device:gpu?'webgpu':'wasm',dtype:gpu?'q4f16':'q8',progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`${LOCAL.fromDisk?'Loading':'Downloading'}… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Starting the AI…'}});
-    LOCAL.T=T;LOCAL.big=kind==='big';$('#lmProg').hidden=true;st.textContent=`${LOCAL.big?'Better-quality':'Standard'} on-device AI is ready (${gpu?'fast GPU':'slower CPU'} mode).`;if(LOCAL.big)$('#lmBtns').hidden=true;else $('#bLocal').hidden=true;updateAI();
-  }catch(e){st.textContent=kind==='big'?'Could not start the better-quality AI (it may need more memory than this device has). Try Standard.':'Could not start the AI. Check your connection and try again.';$('#lmProg').hidden=true}
+  let T;try{st.textContent='Loading the AI library…';T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js')}catch(e){st.textContent='Could not load the AI library. Check your connection and try again.';$('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false;return}
+  let m=gpu?startMode:2;const last=kind==='big'?1:2;let ok=false;
+  for(;m<=last;m++){const mode=MODES[m];$('#lmProg').hidden=false;bar.style.width='0';const files={};
+    if(m>startMode)st.textContent=`The AI made errors in ${MODES[m-1].label} mode on this device, so Wihtum is switching to ${mode.label} mode (one-time download of about ${SIZE[kind][m]})…`;
+    try{const gen=await T.pipeline('text-generation',MODELS[kind],{device:mode.device,dtype:mode.dtype,progress_callback:p=>{if(p.status==='progress'&&p.file){files[p.file]={l:p.loaded||0,t:p.total||0};let l=0,t=0;for(const f in files){l+=files[f].l;t+=files[f].t}bar.style.width=(t?l/t*100:0)+'%';st.textContent=`${LOCAL.fromDisk?'Loading':'Downloading'} (${mode.label} mode)… ${Math.round(l/1048576)} of ${Math.round(t/1048576)} MB`}else if(p.status==='ready')st.textContent='Testing the AI…'}});
+      st.textContent='Testing the AI…';
+      if(await selfTest(gen)){LOCAL.gen=gen;LOCAL.mode=m;ok=true;break}
+      try{await gen.dispose()}catch(e){}
+    }catch(e){if(m===last)break}
+    LOCAL.fromDisk=false}
+  $('#lmProg').hidden=true;
+  if(ok){LOCAL.T=T;LOCAL.big=kind==='big';LOCAL.kind=kind;st.textContent=`${LOCAL.big?'Better-quality':'Standard'} on-device AI is ready (${MODES[LOCAL.mode].label} mode).`;if(LOCAL.big)$('#lmBtns').hidden=true;else $('#bLocal').hidden=true;updateAI()}
+  else st.textContent=kind==='big'?'The better-quality AI didn’t work correctly on this device. Try Standard.':'The AI didn’t work correctly on this device. Check your connection and try again.';
   $('#bLocal').disabled=$('#bLocalBig').disabled=false;LOCAL.loading=false}
+$('#bSafe').onclick=()=>{LOCAL.fromDisk=false;loadLocal(LOCAL.kind||'small',Math.min((LOCAL.mode||0)+1,2))};
 $('#bLocal').onclick=()=>{LOCAL.fromDisk=false;loadLocal('small')};$('#bLocalBig').onclick=()=>{LOCAL.fromDisk=false;loadLocal('big')};
 
 /* ---------- LanguageTool online check ---------- */
@@ -577,10 +605,10 @@ $('#bParCopy').onclick=async()=>{try{await navigator.clipboard.writeText(pr.text
 /* start the on-device AI automatically if its model is already stored in this browser */
 async function autoLocal(){if(sample||BAI.ok||LOCAL.gen||LOCAL.loading||!self.caches)return;
   try{const names=await caches.keys();let found={};
-    for(const n of names){if(!/transformers/i.test(n))continue;const c=await caches.open(n);for(const r of await c.keys()){const u=r.url;if(!/\.onnx/.test(u))continue;if(u.includes('Qwen2.5-1.5B-Instruct'))found.big=true;if(u.includes('Qwen2.5-0.5B-Instruct'))found.small=true}}
+    for(const n of names){if(!/transformers/i.test(n))continue;const c=await caches.open(n);for(const r of await c.keys()){const u=r.url;if(!/\.onnx/.test(u))continue;const k=u.includes('Qwen2.5-1.5B-Instruct')?'big':u.includes('Qwen2.5-0.5B-Instruct')?'small':null;if(!k)continue;const md=/model_q4\.onnx/.test(u)?1:/model_quantized/.test(u)?2:0;found[k]=Math.max(found[k]??-1,md)}}
     let gpu=false;try{gpu=!!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){}
-    const kind=found.big&&gpu?'big':found.small?'small':null;
-    if(kind&&!sample&&!BAI.ok){LOCAL.fromDisk=true;$('#lmStatus').textContent='Starting the AI already saved on this device…';loadLocal(kind)}
+    const kind=found.big!=null&&gpu?'big':found.small!=null?'small':null;
+    if(kind&&!sample&&!BAI.ok){LOCAL.fromDisk=true;LOCAL.startMode=found[kind];$('#lmStatus').textContent='Starting the AI already saved on this device…';loadLocal(kind,found[kind])}
   }catch(e){}}
 
 /* ---------- browser built-in AI (Chrome / Edge) ---------- */
