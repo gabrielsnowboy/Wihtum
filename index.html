@@ -40,6 +40,9 @@ button{cursor:pointer}
 <style>
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px max(3vw,14px);background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;letter-spacing:-.01em}
+.logo{display:block}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .logo{filter:drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 0 3px rgba(255,255,255,.25))}}
+:root[data-theme=dark] .logo{filter:drop-shadow(0 0 1px rgba(255,255,255,.7)) drop-shadow(0 0 3px rgba(255,255,255,.25))}
 .brand small{font-weight:400;font-size:13px;color:var(--mute);display:block;line-height:1.1}
 .doc{flex:1 1 180px;font-size:13px;color:var(--mute);padding:0 10px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
@@ -51,7 +54,7 @@ button{cursor:pointer}
 </style>
 <header class="top">
   <div class="brand">
-    <img src="logo.png" alt="" width="55" height="42" style="display:block">
+    <img class="logo" src="logo.png" alt="" width="55" height="42">
     <div>Wihtum<small>Free grammar checker</small></div>
   </div>
   <div class="acts">
